@@ -11,11 +11,15 @@ pub struct Settings {
     /// "auto" | "cn" | "global"
     pub trae_region: String,
     pub show_tray_percent: bool,
+    /// Keep the panel open when it loses focus.
+    pub pin_panel: bool,
+    /// Last panel height in logical points (user-resized).
+    pub panel_height: Option<f64>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true }
+        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true, pin_panel: true, panel_height: None }
     }
 }
 

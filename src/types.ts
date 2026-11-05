@@ -34,6 +34,8 @@ export interface Settings {
   refresh_minutes: number;
   trae_region: "auto" | "cn" | "global";
   show_tray_percent: boolean;
+  pin_panel: boolean;
+  panel_height: number | null;
 }
 
 export interface SettingsView {

@@ -3,6 +3,7 @@
 macOS 菜单栏 app（Tauri 2 + React/TS），显示 Codex/Claude/Cursor/Devin/Trae/CodeBuddy 额度与重置时间。
 
 ## 命令
+- 一键：`./build.sh`（交互）或 `./build.sh 1|2|3|4` = 配置环境 / 编译 / 运行 / 打包
 - 安装：`npm install`
 - 开发：`npm run tauri dev`（托盘图标，无 Dock）
 - 打包：`npm run tauri build` → `src-tauri/target/release/bundle/macos/AgentUsage.app`

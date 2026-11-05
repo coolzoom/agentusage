@@ -32,6 +32,12 @@ html, body, #root { margin: 0; height: 100%; background: transparent; overflow: 
 button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 button.icon { border: none; background: transparent; font-size: 15px; width: 28px; height: 26px; padding: 0; border-radius: 6px; }
 button.icon:hover { background: var(--track); }
+button.pin { filter: grayscale(1); opacity: 0.5; }
+button.pin.active { filter: none; opacity: 1; }
+.toolbar { cursor: default; }
+.grip { height: 10px; flex-shrink: 0; cursor: ns-resize; position: relative; border-top: 1px solid var(--line); }
+.grip::after { content: ""; position: absolute; left: 50%; top: 3px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--muted); opacity: 0.5; }
+.grip:hover::after { opacity: 0.9; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .spin { display: inline-block; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

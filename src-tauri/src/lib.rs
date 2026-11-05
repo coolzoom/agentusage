@@ -11,9 +11,12 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Rect, State, WindowEvent};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Rect, State, WindowEvent};
 
 const TRAY_ID: &str = "main-tray";
+
+/// Blur events right after showing (app not yet active) must not hide the panel.
+static LAST_SHOWN: Mutex<Option<Instant>> = Mutex::new(None);
 
 #[derive(Default)]
 struct AppState {
@@ -84,7 +87,10 @@ fn get_settings() -> SettingsView {
 }
 
 #[tauri::command]
-fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
+fn save_settings(app: AppHandle, mut settings: Settings) -> Result<(), String> {
+    let cur = Settings::load();
+    settings.panel_height = cur.panel_height;
+    settings.pin_panel = cur.pin_panel;
     settings.save().map_err(|e| e.to_string())?;
     let usage = app.state::<AppState>().usage.lock().unwrap().clone();
     update_tray_title(&app, &usage, &settings);
@@ -97,8 +103,27 @@ fn set_token(id: String, token: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn set_pinned(pinned: bool) -> Result<(), String> {
+    let mut s = Settings::load();
+    s.pin_panel = pinned;
+    s.save().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
+}
+
+const PANEL_WIDTH: f64 = 380.0;
+const PANEL_MIN_HEIGHT: f64 = 260.0;
+
+/// Restores the saved height, or fills most of the screen height on first run.
+fn apply_saved_size(win: &tauri::WebviewWindow) {
+    let Ok(Some(m)) = win.primary_monitor() else { return };
+    let screen_h = m.size().height as f64 / m.scale_factor();
+    let max_h = (screen_h - 60.0).max(PANEL_MIN_HEIGHT);
+    let h = Settings::load().panel_height.unwrap_or(720.0).clamp(PANEL_MIN_HEIGHT, max_h);
+    let _ = win.set_size(LogicalSize::new(PANEL_WIDTH, h));
 }
 
 fn toggle_window(app: &AppHandle, rect: Option<Rect>) {
@@ -118,7 +143,14 @@ fn toggle_window(app: &AppHandle, rect: Option<Rect>) {
             x = x.min(right - w - 8.0 * scale).max(m.position().x as f64 + 8.0 * scale);
         }
         let _ = win.set_position(PhysicalPosition::new(x, pos.y + size.height + 4.0 * scale));
+    } else if let Ok(Some(m)) = win.primary_monitor() {
+        // No tray rect (launch / reopen, or icon hidden behind the notch): pin under the menu bar's right edge.
+        let scale = m.scale_factor();
+        let w = win.outer_size().map(|s| s.width as f64).unwrap_or(380.0 * scale);
+        let x = m.position().x as f64 + m.size().width as f64 - w - 12.0 * scale;
+        let _ = win.set_position(PhysicalPosition::new(x, m.position().y as f64 + 40.0 * scale));
     }
+    *LAST_SHOWN.lock().unwrap() = Some(Instant::now());
     let _ = win.show();
     let _ = win.set_focus();
     let _ = app.emit("popover-shown", ());
@@ -128,7 +160,7 @@ fn toggle_window(app: &AppHandle, rect: Option<Rect>) {
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
-        .invoke_handler(tauri::generate_handler![get_usage, refresh, get_settings, save_settings, set_token, quit])
+        .invoke_handler(tauri::generate_handler![get_usage, refresh, get_settings, save_settings, set_token, set_pinned, quit])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -159,13 +191,28 @@ pub fn run() {
                 .build(app)?;
 
             if let Some(win) = app.get_webview_window("main") {
+                apply_saved_size(&win);
                 let w = win.clone();
-                win.on_window_event(move |e| {
-                    if let WindowEvent::Focused(false) = e {
-                        let _ = w.hide();
+                win.on_window_event(move |e| match e {
+                    WindowEvent::Focused(false) => {
+                        let recent = LAST_SHOWN.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
+                        if !recent && !Settings::load().pin_panel {
+                            let _ = w.hide();
+                        }
                     }
+                    WindowEvent::Resized(size) if w.is_visible().unwrap_or(false) => {
+                        let h = size.height as f64 / w.scale_factor().unwrap_or(2.0);
+                        let mut s = Settings::load();
+                        if h >= PANEL_MIN_HEIGHT && s.panel_height.is_none_or(|old| (old - h).abs() >= 1.0) {
+                            s.panel_height = Some(h.round());
+                            let _ = s.save();
+                        }
+                    }
+                    _ => {}
                 });
             }
+
+            toggle_window(app.handle(), None);
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -177,6 +224,13 @@ pub fn run() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, _e| {
+            // Re-opening the app (Finder / `open` / Spotlight) shows the panel even if the tray icon is hidden.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _e {
+                toggle_window(_app, None);
+            }
+        });
 }

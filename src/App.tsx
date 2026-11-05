@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { ProviderUsage } from "./types";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import type { ProviderUsage, SettingsView } from "./types";
 import { ProviderCard } from "./components/ProviderCard";
 import { SettingsPanel } from "./components/SettingsPanel";
 
@@ -10,6 +11,12 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [settings, setSettings] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [pinned, setPinned] = useState(true);
+
+  const togglePin = async () => {
+    await invoke("set_pinned", { pinned: !pinned });
+    setPinned(!pinned);
+  };
 
   const refresh = async (force: boolean) => {
     setLoading(true);
@@ -22,6 +29,7 @@ export default function App() {
 
   useEffect(() => {
     invoke<ProviderUsage[]>("get_usage").then((u) => (u.length ? setUsage(u) : refresh(false)));
+    invoke<SettingsView>("get_settings").then((v) => setPinned(v.settings.pin_panel));
     const subs = [
       listen<ProviderUsage[]>("usage-updated", (e) => {
         setUsage(e.payload);
@@ -42,9 +50,14 @@ export default function App() {
 
   return (
     <div className="panel">
-      <div className="toolbar">
-        <span className="title">AI 额度</span>
-        <span className="spacer" />
+      <div className="toolbar" data-tauri-drag-region>
+        <span className="title" data-tauri-drag-region>
+          AI 额度
+        </span>
+        <span className="spacer" data-tauri-drag-region />
+        <button className={`icon pin ${pinned ? "active" : ""}`} title={pinned ? "已固定：失焦不隐藏" : "未固定：失焦自动隐藏"} onClick={togglePin}>
+          📌
+        </button>
         <button className="icon" title="刷新（重新读取凭据）" onClick={() => refresh(true)} disabled={loading}>
           <span className={loading ? "spin" : ""}>↻</span>
         </button>
@@ -64,6 +77,7 @@ export default function App() {
           usage.map((u) => <ProviderCard key={u.id} u={u} now={now} />)
         )}
       </div>
+      <div className="grip" title="拖动调整高度" onMouseDown={(e) => { e.preventDefault(); getCurrentWindow().startResizeDragging("South"); }} />
     </div>
   );
 }

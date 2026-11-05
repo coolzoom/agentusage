@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Settings, SettingsView } from "../types";
 
@@ -6,25 +7,63 @@ const TOKEN_HINT: Record<string, string> = {
   claude: "claude.ai Cookie 或 sessionKey",
   cursor: "WorkosCursorSessionToken 值或完整 Cookie",
   trae: "Cloud-IDE-JWT token",
-  codebuddy: "Access Token (Bearer)",
+  codebuddy: "Access Token (Bearer)，与 WorkBuddy 通用",
+  workbuddy: "Access Token (Bearer)，与 CodeBuddy 通用",
 };
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [view, setView] = useState<SettingsView | null>(null);
+  const [order, setOrder] = useState<string[]>([]);
+  const [dragId, setDragId] = useState<string | null>(null);
   const [tokens, setTokens] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    invoke<SettingsView>("get_settings").then(setView);
+    invoke<SettingsView>("get_settings").then((v) => {
+      setView(v);
+      setOrder(v.providers.map(([id]) => id));
+    });
   }, []);
   if (!view) return null;
   const s = view.settings;
+  const names = Object.fromEntries(view.providers);
   const update = (patch: Partial<Settings>) => setView({ ...view, settings: { ...s, ...patch } });
   const toggle = (id: string) =>
     update({ disabled: s.disabled.includes(id) ? s.disabled.filter((d) => d !== id) : [...s.disabled, id] });
 
+  // Pointer-based reordering (HTML5 drag & drop is unreliable inside the Tauri webview).
+  const startDrag = (id: string, e: ReactPointerEvent) => {
+    e.preventDefault();
+    setDragId(id);
+    const move = (ev: PointerEvent) => {
+      const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-id]") ?? []);
+      const target = rows.find((r) => {
+        const b = r.getBoundingClientRect();
+        return ev.clientY >= b.top && ev.clientY <= b.bottom;
+      })?.dataset.id;
+      if (!target || target === id) return;
+      setOrder((o) => {
+        const from = o.indexOf(id);
+        const to = o.indexOf(target);
+        if (from < 0 || to < 0) return o;
+        const n = [...o];
+        n.splice(from, 1);
+        n.splice(to, 0, id);
+        return n;
+      });
+    };
+    const up = () => {
+      setDragId(null);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
   const save = async () => {
-    await invoke("save_settings", { settings: s });
+    await invoke("save_settings", { settings: { ...s, order } });
     for (const [id, token] of Object.entries(tokens)) await invoke("set_token", { id, token });
     setMsg("已保存");
     await invoke("refresh", { force: true });
@@ -33,12 +72,18 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="settings">
-      <h3>显示的 Agent</h3>
-      {view.providers.map(([id, name]) => (
-        <div key={id} className="row">
-          <label>
-            <input type="checkbox" checked={!s.disabled.includes(id)} onChange={() => toggle(id)} /> {name}
-          </label>
+      <h3>显示的 Agent（拖动 ☰ 排序）</h3>
+      <div ref={listRef}>
+      {order.map((id) => (
+        <div key={id} data-id={id} className={`row sortable ${dragId === id ? "dragging" : ""}`}>
+          <div className="row-head">
+            <span className="handle" title="拖动排序" onPointerDown={(e) => startDrag(id, e)}>
+              ☰
+            </span>
+            <label>
+              <input type="checkbox" checked={!s.disabled.includes(id)} onChange={() => toggle(id)} /> {names[id]}
+            </label>
+          </div>
           {TOKEN_HINT[id] && (
             <input
               className="token"
@@ -50,6 +95,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           )}
         </div>
       ))}
+      </div>
       <h3>其他</h3>
       <div className="row">
         <label>刷新间隔（分钟）</label>

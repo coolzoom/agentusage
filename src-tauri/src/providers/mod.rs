@@ -4,6 +4,7 @@ pub mod codex;
 pub mod cursor;
 pub mod devin;
 pub mod trae;
+pub mod workbuddy;
 
 use crate::model::{ProviderUsage, Status};
 use crate::settings::Settings;
@@ -16,6 +17,7 @@ pub const PROVIDERS: &[(&str, &str)] = &[
     ("devin", "Devin"),
     ("trae", "Trae"),
     ("codebuddy", "CodeBuddy"),
+    ("workbuddy", "WorkBuddy"),
 ];
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
@@ -97,6 +99,7 @@ pub async fn fetch_one(id: &str, s: &Settings) -> ProviderUsage {
             "devin" => devin::fetch(&http).await,
             "trae" => trae::fetch(&http, s).await,
             "codebuddy" => codebuddy::fetch(&http, s).await,
+            "workbuddy" => workbuddy::fetch(&http, s).await,
             _ => ProviderUsage::new(id, id).status(Status::Error("unknown provider".into())),
         }
     };
@@ -108,6 +111,6 @@ pub async fn fetch_one(id: &str, s: &Settings) -> ProviderUsage {
 }
 
 pub async fn fetch_all(s: &Settings) -> Vec<ProviderUsage> {
-    let ids: Vec<&str> = PROVIDERS.iter().map(|p| p.0).filter(|id| s.is_enabled(id)).collect();
+    let ids: Vec<&str> = s.ordered_ids().into_iter().filter(|id| s.is_enabled(id)).collect();
     futures::future::join_all(ids.into_iter().map(|id| fetch_one(id, s))).await
 }

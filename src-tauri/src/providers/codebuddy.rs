@@ -54,8 +54,19 @@ pub fn parse(v: &Value, base: ProviderUsage) -> ProviderUsage {
         if recurring && u.plan.is_none() {
             u.plan = Some(name.to_string());
         }
-        u.windows.push(w);
+        // Same-named one-shot packs are merged; accounts are sorted, so the first one holds the earliest expiry.
+        match u.windows.iter_mut().find(|x| x.kind == WindowKind::Pack && w.kind == WindowKind::Pack && x.label == w.label) {
+            Some(x) => {
+                x.used = Some(x.used.unwrap_or(0.0) + w.used.unwrap_or(0.0));
+                x.limit = Some(x.limit.unwrap_or(0.0) + w.limit.unwrap_or(0.0));
+                x.used_percent = x.limit.filter(|l| *l > 0.0).map(|l| (x.used.unwrap_or(0.0) / l * 100.0).clamp(0.0, 100.0));
+                let n = x.note.as_deref().and_then(|n| n.split(' ').next()?.parse::<u32>().ok()).unwrap_or(1) + 1;
+                x.note = Some(format!("{n} 个包 · 最早到期"));
+            }
+            None => u.windows.push(w),
+        }
     }
+    u.windows.sort_by_key(|w| w.kind == WindowKind::Pack);
     if u.plan.is_none() {
         u.plan = accounts.first().and_then(|a| a["PackageName"].as_str()).map(str::to_string);
     }
@@ -92,9 +103,27 @@ pub async fn fetch(http: &reqwest::Client, s: &Settings) -> ProviderUsage {
     finish(base, r)
 }
 
-async fn query(http: &reqwest::Client, site: &str, auth: (&str, &str), base: ProviderUsage) -> FResult<ProviderUsage> {
+/// CodeBuddy and WorkBuddy share one Tencent account; a token for either works for both.
+pub fn shared_token(s: &Settings) -> Option<(String, String)> {
+    ["codebuddy", "workbuddy"]
+        .iter()
+        .find_map(|id| s.manual_token(id))
+        .map(|t| (t.trim_start_matches("Bearer ").to_string(), "手动 Token".to_string()))
+        .or_else(ide_token)
+}
+
+pub fn account_from_token(token: &str) -> Option<String> {
+    let c = jwt_claims(token)?;
+    c["nickname"].as_str().or(c["preferred_username"].as_str()).map(str::to_string)
+}
+
+/// `packages = false` lists every package on the account (WorkBuddy view) instead of only CodeBuddy packs.
+pub async fn query(http: &reqwest::Client, site: &str, auth: (&str, &str), packages: bool, base: ProviderUsage) -> FResult<ProviderUsage> {
     let origin = format!("https://www.{site}");
-    let body = json!({"PageNumber": 1, "PageSize": 200, "ProductCode": "p_tcaca", "Status": [0, 3], "OnlyValidPeriod": true, "PackageCodes": PACKAGE_CODES, "NeedInUsage": true});
+    let mut body = json!({"PageNumber": 1, "PageSize": 200, "ProductCode": "p_tcaca", "Status": [0, 3], "OnlyValidPeriod": true, "NeedInUsage": true});
+    if packages {
+        body["PackageCodes"] = json!(PACKAGE_CODES);
+    }
     let resp = http
         .post(format!("{origin}/billing/meter/get-user-resource"))
         .header(auth.0, auth.1)
@@ -113,20 +142,17 @@ async fn query(http: &reqwest::Client, site: &str, auth: (&str, &str), base: Pro
 }
 
 async fn run(http: &reqwest::Client, s: &Settings, base: &mut ProviderUsage) -> FResult<ProviderUsage> {
-    let token = s.manual_token("codebuddy").map(|t| (t.trim_start_matches("Bearer ").to_string(), "手动 Token".to_string())).or_else(ide_token);
-    if let Some((token, src)) = token {
+    if let Some((token, src)) = shared_token(s) {
         base.source = Some(src);
-        if let Some(c) = jwt_claims(&token) {
-            base.account = c["nickname"].as_str().or(c["preferred_username"].as_str()).map(str::to_string);
-        }
+        base.account = account_from_token(&token);
         let bearer = format!("Bearer {token}");
-        return query(http, SITES[0], ("Authorization", &bearer), base.clone()).await;
+        return query(http, SITES[0], ("Authorization", &bearer), true, base.clone()).await;
     }
     let mut last = FetchError::Auth("未找到 CodeBuddy 登录：请在 VS Code/CodeBuddy IDE 登录 CodeBuddy 插件、浏览器登录 workbuddy.cn，或在设置粘贴 Access Token".into());
     for site in SITES {
         let Some((cookies, src)) = chromium::find_cookies(site, None) else { continue };
         base.source = Some(format!("{src} ({site})"));
-        match query(http, site, ("Cookie", &chromium::header(&cookies)), base.clone()).await {
+        match query(http, site, ("Cookie", &chromium::header(&cookies)), true, base.clone()).await {
             Ok(u) => return Ok(u),
             Err(FetchError::Auth(_)) => last = FetchError::Auth(format!("{site} 浏览器会话不被接口接受；请在 VS Code 登录 CodeBuddy 插件，或在设置粘贴 Access Token（官网 套餐与用量 页请求头 Authorization）")),
             Err(e) => last = e,
@@ -143,13 +169,17 @@ mod tests {
     fn parses_accounts() {
         let v = serde_json::json!({"code": 0, "data": {"Response": {"Data": {"Accounts": [
             {"PackageName": "基础体验包", "CycleStartTime": "2026-11-01 00:00:00", "CycleEndTime": "2026-12-01 00:00:00", "DeductionEndTime": "2027-11-01 00:00:00", "CycleCapacityRemainPrecise": "493.46", "CycleCapacitySizePrecise": "500"},
-            {"PackageName": "活动赠送包", "CycleStartTime": "2026-11-01 00:00:00", "CycleEndTime": "2026-11-15 00:00:00", "DeductionEndTime": "2026-11-15 00:00:00", "CapacityUsed": 10, "CapacitySize": 100}
+            {"PackageName": "活动赠送包", "CycleStartTime": "2026-11-01 00:00:00", "CycleEndTime": "2026-11-15 00:00:00", "DeductionEndTime": "2026-11-15 00:00:00", "CapacityUsed": 10, "CapacitySize": 100},
+            {"PackageName": "活动赠送包", "CycleStartTime": "2026-11-01 00:00:00", "CycleEndTime": "2026-11-20 00:00:00", "DeductionEndTime": "2026-11-20 00:00:00", "CapacityUsed": 5, "CapacitySize": 50}
         ]}}}});
         let u = parse(&v, ProviderUsage::new("codebuddy", "CodeBuddy"));
         assert_eq!(u.plan.as_deref(), Some("基础体验包"));
         assert_eq!(u.windows.len(), 2);
-        assert_eq!(u.windows[0].label, "活动赠送包");
-        assert!((u.windows[1].used.unwrap() - 6.54).abs() < 1e-9);
-        assert_eq!(u.windows[1].kind, WindowKind::Monthly);
+        assert!((u.windows[0].used.unwrap() - 6.54).abs() < 1e-9);
+        assert_eq!(u.windows[0].kind, WindowKind::Monthly);
+        let pack = &u.windows[1];
+        assert_eq!((pack.used, pack.limit), (Some(15.0), Some(150.0)));
+        assert_eq!(pack.note.as_deref(), Some("2 个包 · 最早到期"));
+        assert_eq!(pack.resets_at, parse_time(&serde_json::json!("2026-11-15 00:00:00")));
     }
 }

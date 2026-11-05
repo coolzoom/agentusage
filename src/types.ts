@@ -36,6 +36,7 @@ export interface Settings {
   show_tray_percent: boolean;
   pin_panel: boolean;
   panel_height: number | null;
+  order: string[];
 }
 
 export interface SettingsView {

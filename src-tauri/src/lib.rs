@@ -79,11 +79,14 @@ struct SettingsView {
 
 #[tauri::command]
 fn get_settings() -> SettingsView {
-    SettingsView {
-        settings: Settings::load(),
-        tokens: settings::token_flags(),
-        providers: providers::PROVIDERS.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
-    }
+    let settings = Settings::load();
+    let providers = settings
+        .ordered_ids()
+        .into_iter()
+        .filter_map(|id| providers::PROVIDERS.iter().find(|p| p.0 == id))
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+    SettingsView { settings, tokens: settings::token_flags(), providers }
 }
 
 #[tauri::command]

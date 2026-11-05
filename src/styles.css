@@ -69,5 +69,10 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 .settings h3 { font-size: 12px; margin: 8px 0 6px; color: var(--muted); font-weight: 600; }
 .settings .row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .settings input.token, .settings select, .settings input[type="number"] { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.settings .sortable { padding: 4px 6px; border-radius: 6px; border: 1px solid transparent; }
+.settings .sortable.dragging { background: var(--card); border-color: var(--accent); opacity: 0.85; }
+.settings .row-head { display: flex; align-items: center; gap: 6px; }
+.settings .handle { cursor: grab; color: var(--muted); padding: 0 2px; touch-action: none; }
+.settings .sortable.dragging .handle { cursor: grabbing; }
 .settings .actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; margin-top: 8px; }
 .settings .actions .muted { flex: 1; }

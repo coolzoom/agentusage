@@ -15,11 +15,13 @@ pub struct Settings {
     pub pin_panel: bool,
     /// Last panel height in logical points (user-resized).
     pub panel_height: Option<f64>,
+    /// User-chosen display order of provider ids; unknown/new providers go last.
+    pub order: Vec<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true, pin_panel: true, panel_height: None }
+        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true, pin_panel: true, panel_height: None, order: vec![] }
     }
 }
 
@@ -37,6 +39,14 @@ impl Settings {
         std::fs::create_dir_all(p.parent().unwrap())?;
         std::fs::write(p, serde_json::to_vec_pretty(self)?)?;
         Ok(())
+    }
+
+    pub fn ordered_ids(&self) -> Vec<&'static str> {
+        let all = crate::providers::PROVIDERS.iter().map(|p| p.0);
+        let mut ids: Vec<&'static str> = self.order.iter().filter_map(|o| all.clone().find(|id| id == o)).collect();
+        let rest: Vec<&'static str> = all.filter(|id| !ids.contains(id)).collect();
+        ids.extend(rest);
+        ids
     }
 
     pub fn is_enabled(&self, id: &str) -> bool {

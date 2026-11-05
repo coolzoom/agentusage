@@ -9,6 +9,7 @@ const COLORS: Record<string, string> = {
   devin: "#2563eb",
   trae: "#22c55e",
   codebuddy: "#006eff",
+  workbuddy: "#7c3aed",
 };
 
 export function ProviderCard({ u, now }: { u: ProviderUsage; now: number }) {

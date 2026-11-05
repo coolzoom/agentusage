@@ -1,0 +1,50 @@
+use crate::secrets::keychain;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub disabled: Vec<String>,
+    pub refresh_minutes: u64,
+    /// "auto" | "cn" | "global"
+    pub trae_region: String,
+    pub show_tray_percent: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true }
+    }
+}
+
+fn path() -> PathBuf {
+    dirs::home_dir().unwrap_or_default().join("Library/Application Support/com.agentusage.app/settings.json")
+}
+
+impl Settings {
+    pub fn load() -> Self {
+        std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    pub fn save(&self) -> anyhow::Result<()> {
+        let p = path();
+        std::fs::create_dir_all(p.parent().unwrap())?;
+        std::fs::write(p, serde_json::to_vec_pretty(self)?)?;
+        Ok(())
+    }
+
+    pub fn is_enabled(&self, id: &str) -> bool {
+        !self.disabled.iter().any(|d| d == id)
+    }
+
+    /// Manually pasted token for a provider (stored in the login Keychain, never on disk).
+    pub fn manual_token(&self, id: &str) -> Option<String> {
+        keychain::get_own(&format!("{id}.token"))
+    }
+}
+
+pub fn token_flags() -> HashMap<String, bool> {
+    crate::providers::PROVIDERS.iter().map(|(id, _)| (id.to_string(), keychain::get_own(&format!("{id}.token")).is_some())).collect()
+}

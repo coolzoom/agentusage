@@ -15,13 +15,15 @@ pub struct Settings {
     pub pin_panel: bool,
     /// Last panel height in logical points (user-resized).
     pub panel_height: Option<f64>,
+    /// Last panel width in logical points (user-resized).
+    pub panel_width: Option<f64>,
     /// User-chosen display order of provider ids; unknown/new providers go last.
     pub order: Vec<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true, pin_panel: true, panel_height: None, order: vec![] }
+        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true, pin_panel: true, panel_height: None, panel_width: None, order: vec![] }
     }
 }
 

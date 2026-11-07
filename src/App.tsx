@@ -77,7 +77,9 @@ export default function App() {
           usage.map((u) => <ProviderCard key={u.id} u={u} now={now} />)
         )}
       </div>
-      <div className="grip" title="拖动调整高度" onMouseDown={(e) => { e.preventDefault(); getCurrentWindow().startResizeDragging("South"); }} />
+      <div className="edge edge-l" title="拖动调整宽度" onMouseDown={(e) => { e.preventDefault(); getCurrentWindow().startResizeDragging("West"); }} />
+      <div className="edge edge-r" title="拖动调整宽度" onMouseDown={(e) => { e.preventDefault(); getCurrentWindow().startResizeDragging("East"); }} />
+      <div className="grip" title="拖动调整大小" onMouseDown={(e) => { e.preventDefault(); getCurrentWindow().startResizeDragging(e.clientX < window.innerWidth / 2 ? "SouthWest" : "SouthEast"); }} />
     </div>
   );
 }

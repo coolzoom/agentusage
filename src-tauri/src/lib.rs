@@ -93,6 +93,7 @@ fn get_settings() -> SettingsView {
 fn save_settings(app: AppHandle, mut settings: Settings) -> Result<(), String> {
     let cur = Settings::load();
     settings.panel_height = cur.panel_height;
+    settings.panel_width = cur.panel_width;
     settings.pin_panel = cur.pin_panel;
     settings.save().map_err(|e| e.to_string())?;
     let usage = app.state::<AppState>().usage.lock().unwrap().clone();
@@ -118,15 +119,20 @@ fn quit(app: AppHandle) {
 }
 
 const PANEL_WIDTH: f64 = 380.0;
+const PANEL_MIN_WIDTH: f64 = 300.0;
 const PANEL_MIN_HEIGHT: f64 = 260.0;
 
-/// Restores the saved height, or fills most of the screen height on first run.
+/// Restores the saved size, or defaults on first run.
 fn apply_saved_size(win: &tauri::WebviewWindow) {
     let Ok(Some(m)) = win.primary_monitor() else { return };
+    let s = Settings::load();
     let screen_h = m.size().height as f64 / m.scale_factor();
+    let screen_w = m.size().width as f64 / m.scale_factor();
     let max_h = (screen_h - 60.0).max(PANEL_MIN_HEIGHT);
-    let h = Settings::load().panel_height.unwrap_or(720.0).clamp(PANEL_MIN_HEIGHT, max_h);
-    let _ = win.set_size(LogicalSize::new(PANEL_WIDTH, h));
+    let max_w = (screen_w - 60.0).max(PANEL_MIN_WIDTH);
+    let h = s.panel_height.unwrap_or(720.0).clamp(PANEL_MIN_HEIGHT, max_h);
+    let w = s.panel_width.unwrap_or(PANEL_WIDTH).clamp(PANEL_MIN_WIDTH, max_w);
+    let _ = win.set_size(LogicalSize::new(w, h));
 }
 
 fn toggle_window(app: &AppHandle, rect: Option<Rect>) {
@@ -204,10 +210,19 @@ pub fn run() {
                         }
                     }
                     WindowEvent::Resized(size) if w.is_visible().unwrap_or(false) => {
-                        let h = size.height as f64 / w.scale_factor().unwrap_or(2.0);
+                        let scale = w.scale_factor().unwrap_or(2.0);
+                        let (h, wd) = (size.height as f64 / scale, size.width as f64 / scale);
                         let mut s = Settings::load();
+                        let mut dirty = false;
                         if h >= PANEL_MIN_HEIGHT && s.panel_height.is_none_or(|old| (old - h).abs() >= 1.0) {
                             s.panel_height = Some(h.round());
+                            dirty = true;
+                        }
+                        if wd >= PANEL_MIN_WIDTH && s.panel_width.is_none_or(|old| (old - wd).abs() >= 1.0) {
+                            s.panel_width = Some(wd.round());
+                            dirty = true;
+                        }
+                        if dirty {
                             let _ = s.save();
                         }
                     }

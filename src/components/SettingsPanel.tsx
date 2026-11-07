@@ -9,6 +9,7 @@ const TOKEN_HINT: Record<string, string> = {
   trae: "Cloud-IDE-JWT token",
   codebuddy: "Access Token (Bearer)，与 WorkBuddy 通用",
   workbuddy: "Access Token (Bearer)，与 CodeBuddy 通用",
+  qoder: "qoder.com / qoder.com.cn Cookie",
 };
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {

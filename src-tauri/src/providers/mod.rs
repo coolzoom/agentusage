@@ -3,6 +3,7 @@ pub mod codebuddy;
 pub mod codex;
 pub mod cursor;
 pub mod devin;
+pub mod qoder;
 pub mod trae;
 pub mod workbuddy;
 
@@ -18,6 +19,7 @@ pub const PROVIDERS: &[(&str, &str)] = &[
     ("trae", "Trae"),
     ("codebuddy", "CodeBuddy"),
     ("workbuddy", "WorkBuddy"),
+    ("qoder", "Qoder"),
 ];
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
@@ -100,6 +102,7 @@ pub async fn fetch_one(id: &str, s: &Settings) -> ProviderUsage {
             "trae" => trae::fetch(&http, s).await,
             "codebuddy" => codebuddy::fetch(&http, s).await,
             "workbuddy" => workbuddy::fetch(&http, s).await,
+            "qoder" => qoder::fetch(&http, s).await,
             _ => ProviderUsage::new(id, id).status(Status::Error("unknown provider".into())),
         }
     };

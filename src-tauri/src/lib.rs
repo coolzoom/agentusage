@@ -1,3 +1,4 @@
+pub mod icons;
 pub mod model;
 pub mod providers;
 pub mod secrets;
@@ -7,17 +8,20 @@ pub mod watchdog;
 use model::ProviderUsage;
 use settings::Settings;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Rect, State, WindowEvent};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, Rect, State, WebviewWindow, WindowEvent};
 
 const TRAY_ID: &str = "main-tray";
 
 /// Blur events right after showing (app not yet active) must not hide the panel.
 static LAST_SHOWN: Mutex<Option<Instant>> = Mutex::new(None);
+/// Set when blur hides the panel, so the ball click that caused the blur doesn't re-open it.
+static LAST_HIDDEN: Mutex<Option<Instant>> = Mutex::new(None);
+static BALL_MOVE_GEN: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Default)]
 struct AppState {
@@ -96,6 +100,7 @@ fn save_settings(app: AppHandle, mut settings: Settings) -> Result<(), String> {
     settings.panel_height = cur.panel_height;
     settings.panel_width = cur.panel_width;
     settings.pin_panel = cur.pin_panel;
+    settings.ball_anchor = cur.ball_anchor;
     settings.save().map_err(|e| e.to_string())?;
     let usage = app.state::<AppState>().usage.lock().unwrap().clone();
     update_tray_title(&app, &usage, &settings);
@@ -158,6 +163,159 @@ fn dismiss_nudge(state: State<'_, watchdog::Watchdog>, agent: String, session: S
     state.dismiss(&agent, &session);
 }
 
+#[derive(serde::Serialize)]
+struct BallNudge {
+    /// The agent has a watcher that can inject text.
+    supported: bool,
+    /// Watchdog enabled and this agent is watched.
+    monitoring: bool,
+    nudged: Vec<String>,
+    failed: Vec<String>,
+}
+
+/// Ball center click: nudge the agent's stalled/stopped sessions in parallel.
+#[tauri::command]
+async fn ball_nudge(app: AppHandle, agent: String) -> BallNudge {
+    let fallback = BallNudge { supported: true, monitoring: true, nudged: vec![], failed: vec!["内部错误".into()] };
+    tauri::async_runtime::spawn_blocking(move || {
+        use watchdog::types::SessionState;
+        let supported = watchdog::WATCHABLE.iter().any(|(id, _)| *id == agent);
+        let s = Settings::load();
+        let monitoring = s.monitor.enabled && s.monitor.watched.iter().any(|w| w == &agent);
+        if !supported || !monitoring {
+            return BallNudge { supported, monitoring, nudged: vec![], failed: vec![] };
+        }
+        let wd = app.state::<watchdog::Watchdog>();
+        let pick = |v: watchdog::WatchdogView| v.sessions.into_iter().filter(|x| x.agent == agent && matches!(x.state, SessionState::Stalled | SessionState::Stopped)).collect::<Vec<_>>();
+        let mut targets = pick(wd.view());
+        if targets.is_empty() {
+            wd.tick(&app);
+            targets = pick(wd.view());
+        }
+        let text = &s.monitor.nudge_text;
+        let wd_ref: &watchdog::Watchdog = &wd;
+        let results: Vec<(String, Result<String, String>)> = std::thread::scope(|sc| {
+            let handles: Vec<_> = targets
+                .iter()
+                .map(|t| sc.spawn(move || (t.title.clone().unwrap_or_else(|| t.id.clone()), wd_ref.nudge_now(&t.agent, &t.id, text))))
+                .collect();
+            handles.into_iter().filter_map(|h| h.join().ok()).collect()
+        });
+        let (mut nudged, mut failed) = (vec![], vec![]);
+        for (label, r) in results {
+            match r {
+                Ok(_) => nudged.push(label),
+                Err(e) => failed.push(format!("{label}：{e}")),
+            }
+        }
+        let _ = app.emit("watchdog-updated", wd.view());
+        BallNudge { supported, monitoring, nudged, failed }
+    })
+    .await
+    .unwrap_or(fallback)
+}
+
+/// PNG data URLs of installed agents' app icons (missing apps are omitted).
+#[tauri::command]
+async fn agent_icons(ids: Vec<String>) -> HashMap<String, String> {
+    tauri::async_runtime::spawn_blocking(move || ids.into_iter().filter_map(|id| icons::data_url(&id).map(|u| (id, u))).collect()).await.unwrap_or_default()
+}
+
+/// Ball row anchor in logical points: (left edge, vertical center).
+fn ball_anchor(win: &WebviewWindow) -> Option<(f64, f64)> {
+    let scale = win.scale_factor().ok()?;
+    let pos = win.outer_position().ok()?;
+    let size = win.outer_size().ok()?;
+    Some((pos.x as f64 / scale, (pos.y as f64 + size.height as f64 / 2.0) / scale))
+}
+
+/// Resizes the ball row (agents / ring counts changed), keeping its left edge and vertical center.
+#[tauri::command]
+fn set_ball_bounds(app: AppHandle, width: f64, height: f64) {
+    let Some(win) = app.get_webview_window("ball") else { return };
+    let Some((mut left, cy)) = ball_anchor(&win) else { return };
+    let (width, height) = (width.clamp(40.0, 4000.0), height.clamp(40.0, 400.0));
+    if let Ok(Some(m)) = win.current_monitor() {
+        let s = m.scale_factor();
+        let right = (m.position().x as f64 + m.size().width as f64) / s;
+        left = left.min(right - width).max(m.position().x as f64 / s);
+    }
+    let _ = win.set_size(LogicalSize::new(width, height));
+    let _ = win.set_position(LogicalPosition::new(left, cy - height / 2.0));
+}
+
+/// Opens/closes the detail panel under one ball (`left`/`width`: the ball's span inside the row, logical).
+#[tauri::command]
+fn toggle_panel(app: AppHandle, left: f64, width: f64) {
+    let Some(ball) = app.get_webview_window("ball") else { return };
+    let visible = app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false));
+    let just_hidden = LAST_HIDDEN.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(400));
+    if !visible && just_hidden {
+        return;
+    }
+    let scale = ball.scale_factor().unwrap_or(2.0);
+    let rect = match (ball.outer_position(), ball.outer_size()) {
+        (Ok(p), Ok(s)) => Some(Rect {
+            position: PhysicalPosition::new(p.x as f64 + left * scale, p.y as f64).into(),
+            size: tauri::PhysicalSize::new(width * scale, s.height as f64).into(),
+        }),
+        _ => None,
+    };
+    toggle_window(&app, rect);
+}
+
+fn on_some_monitor(win: &WebviewWindow, (cx, cy): (f64, f64)) -> bool {
+    win.available_monitors().unwrap_or_default().iter().any(|m| {
+        let s = m.scale_factor();
+        let (x, y) = (m.position().x as f64 / s, m.position().y as f64 / s);
+        let (w, h) = (m.size().width as f64 / s, m.size().height as f64 / s);
+        cx >= x && cx < x + w && cy >= y && cy < y + h
+    })
+}
+
+fn place_ball(win: &WebviewWindow) {
+    let saved = Settings::load().ball_anchor.filter(|&(x, y)| on_some_monitor(win, (x + 20.0, y)));
+    let anchor = saved.or_else(|| {
+        let m = win.primary_monitor().ok().flatten()?;
+        let s = m.scale_factor();
+        Some((m.position().x as f64 / s + m.size().width as f64 / s - 420.0, m.position().y as f64 / s + 140.0))
+    });
+    if let Some((left, cy)) = anchor {
+        let scale = win.scale_factor().unwrap_or(2.0);
+        let h = win.outer_size().map(|p| p.height as f64 / scale).unwrap_or(64.0);
+        let _ = win.set_position(LogicalPosition::new(left, cy - h / 2.0));
+    }
+    let _ = win.show();
+    let w = win.clone();
+    win.on_window_event(move |e| {
+        if let WindowEvent::Moved(_) = e {
+            // Debounced: Moved fires continuously while dragging.
+            let gen = BALL_MOVE_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+            let w = w.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                if BALL_MOVE_GEN.load(Ordering::SeqCst) != gen {
+                    return;
+                }
+                if let Some((x, y)) = ball_anchor(&w) {
+                    let mut s = Settings::load();
+                    s.ball_anchor = Some((x.round(), y.round()));
+                    let _ = s.save();
+                }
+            });
+        }
+    });
+}
+
+fn toggle_ball(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("ball") else { return };
+    if win.is_visible().unwrap_or(false) {
+        let _ = win.hide();
+    } else {
+        let _ = win.show();
+    }
+}
+
 const PANEL_WIDTH: f64 = 380.0;
 const PANEL_MIN_WIDTH: f64 = 360.0;
 const PANEL_MIN_HEIGHT: f64 = 260.0;
@@ -185,13 +343,23 @@ fn toggle_window(app: &AppHandle, rect: Option<Rect>) {
         let scale = win.scale_factor().unwrap_or(2.0);
         let pos = rect.position.to_physical::<f64>(scale);
         let size = rect.size.to_physical::<f64>(scale);
-        let w = win.outer_size().map(|s| s.width as f64).unwrap_or(380.0 * scale);
+        let outer = win.outer_size().ok();
+        let w = outer.map(|s| s.width as f64).unwrap_or(380.0 * scale);
+        let h = outer.map(|s| s.height as f64).unwrap_or(720.0 * scale);
         let mut x = pos.x + size.width / 2.0 - w / 2.0;
-        if let Ok(Some(m)) = win.current_monitor().or_else(|_| win.primary_monitor()) {
-            let right = m.position().x as f64 + m.size().width as f64;
-            x = x.min(right - w - 8.0 * scale).max(m.position().x as f64 + 8.0 * scale);
+        let mut y = pos.y + size.height + 4.0 * scale;
+        let monitor = win.monitor_from_point(pos.x, pos.y).ok().flatten().or_else(|| win.current_monitor().ok().flatten()).or_else(|| win.primary_monitor().ok().flatten());
+        if let Some(m) = monitor {
+            let (left, top) = (m.position().x as f64, m.position().y as f64);
+            let right = left + m.size().width as f64;
+            let bottom = top + m.size().height as f64;
+            x = x.min(right - w - 8.0 * scale).max(left + 8.0 * scale);
+            if y + h > bottom - 8.0 * scale {
+                // No room below the anchor (ball near the bottom): open above it.
+                y = (pos.y - h - 4.0 * scale).max(top + 30.0 * scale);
+            }
         }
-        let _ = win.set_position(PhysicalPosition::new(x, pos.y + size.height + 4.0 * scale));
+        let _ = win.set_position(PhysicalPosition::new(x, y));
     } else if let Ok(Some(m)) = win.primary_monitor() {
         // No tray rect (launch / reopen, or icon hidden behind the notch): pin under the menu bar's right edge.
         let scale = m.scale_factor();
@@ -210,14 +378,15 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
         .manage(watchdog::Watchdog::default())
-        .invoke_handler(tauri::generate_handler![get_usage, refresh, get_settings, save_settings, set_token, set_pinned, quit, get_watchdog, set_watching, set_auto_nudge, nudge_now, dismiss_nudge])
+        .invoke_handler(tauri::generate_handler![get_usage, refresh, get_settings, save_settings, set_token, set_pinned, quit, get_watchdog, set_watching, set_auto_nudge, nudge_now, dismiss_nudge, ball_nudge, agent_icons, set_ball_bounds, toggle_panel])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             let refresh_i = MenuItem::with_id(app, "refresh", "立即刷新", true, None::<&str>)?;
+            let ball_i = MenuItem::with_id(app, "ball", "显示/隐藏悬浮球", true, None::<&str>)?;
             let quit_i = MenuItem::with_id(app, "quit", "退出 AgentUsage", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&refresh_i, &quit_i])?;
+            let menu = Menu::with_items(app, &[&refresh_i, &ball_i, &quit_i])?;
             let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
             TrayIconBuilder::with_id(TRAY_ID)
                 .icon(icon)
@@ -227,6 +396,7 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id.as_ref() {
                     "quit" => app.exit(0),
+                    "ball" => toggle_ball(app),
                     "refresh" => {
                         let app = app.clone();
                         tauri::async_runtime::spawn(async move { do_refresh(&app).await });
@@ -248,6 +418,7 @@ pub fn run() {
                         let recent = LAST_SHOWN.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
                         if !recent && !Settings::load().pin_panel {
                             let _ = w.hide();
+                            *LAST_HIDDEN.lock().unwrap() = Some(Instant::now());
                         }
                     }
                     WindowEvent::Resized(size) if w.is_visible().unwrap_or(false) => {
@@ -271,7 +442,10 @@ pub fn run() {
                 });
             }
 
-            toggle_window(app.handle(), None);
+            match app.get_webview_window("ball") {
+                Some(ball) => place_ball(&ball),
+                None => toggle_window(app.handle(), None),
+            }
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

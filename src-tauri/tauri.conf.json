@@ -17,7 +17,7 @@
         "title": "AgentUsage",
         "width": 380,
         "height": 720,
-        "minWidth": 320,
+        "minWidth": 360,
         "minHeight": 260,
         "visible": false,
         "decorations": false,
@@ -26,6 +26,22 @@
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "shadow": true
+      },
+      {
+        "label": "ball",
+        "title": "AgentUsage Ball",
+        "width": 96,
+        "height": 96,
+        "visible": false,
+        "focus": false,
+        "acceptFirstMouse": true,
+        "decorations": false,
+        "transparent": true,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "visibleOnAllWorkspaces": true,
+        "skipTaskbar": true,
+        "shadow": false
       }
     ],
     "security": { "csp": null }

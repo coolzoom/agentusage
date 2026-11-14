@@ -19,6 +19,8 @@ pub struct Settings {
     pub panel_width: Option<f64>,
     /// User-chosen display order of provider ids; unknown/new providers go last.
     pub order: Vec<String>,
+    /// Floating ball row anchor in logical points: (left edge, vertical center).
+    pub ball_anchor: Option<(f64, f64)>,
     /// Session watchdog.
     pub monitor: MonitorSettings,
 }
@@ -63,7 +65,7 @@ impl Default for MonitorSettings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true, pin_panel: true, panel_height: None, panel_width: None, order: vec![], monitor: MonitorSettings::default() }
+        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true, pin_panel: true, panel_height: None, panel_width: None, order: vec![], ball_anchor: None, monitor: MonitorSettings::default() }
     }
 }
 

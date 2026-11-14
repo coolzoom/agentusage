@@ -96,3 +96,48 @@ button.icon.watch.alert { color: var(--crit); }
 .watch-actions button { font-size: 11px; padding: 2px 8px; }
 .watch-event { padding: 1px 0; user-select: text; }
 .settings input:not([type]) { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+
+.ball-row { width: 100%; height: 100%; display: flex; align-items: center; cursor: grab; }
+.agent-ball { position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.agent-ball svg { position: absolute; inset: 0; overflow: visible; }
+.agent-ball.dim .ball-icon { filter: grayscale(1); opacity: 0.5; }
+.ball-handle {
+  flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background: #1c1c1f; color: #f2f2f7; font-size: 13px; font-weight: 700; line-height: 1; padding-bottom: 1px;
+  border: 2px solid var(--ok); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); transition: transform 0.12s;
+}
+.ball-handle.warn { border-color: var(--warn); }
+.ball-handle.crit { border-color: var(--crit); }
+.ball-handle:hover { transform: scale(1.12); }
+.ball-handle.alert { animation: ball-pulse 1.6s ease-in-out infinite; }
+.ring-track { fill: none; stroke: rgba(127, 127, 127, 0.28); }
+.ring-fill { fill: none; stroke-linecap: round; transition: stroke-dasharray 0.6s ease, stroke-width 0.15s; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.35)); }
+.ring-fill.ok { stroke: var(--ok); }
+.ring-fill.warn { stroke: var(--warn); }
+.ring-fill.crit { stroke: var(--crit); }
+.ring-fill.hot { stroke-width: 6px; }
+.ring-hit { fill: none; stroke: transparent; pointer-events: stroke; }
+.ball-core {
+  position: relative; z-index: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #4a4a50, #1c1c1f 70%); color: #f2f2f7; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.15); transition: transform 0.12s;
+}
+.ball-core:hover { transform: scale(1.06); }
+.ball-core:active { transform: scale(0.94); }
+.ball-core.alert { box-shadow: 0 0 0 2px var(--warn), 0 2px 8px rgba(0, 0, 0, 0.45); animation: ball-pulse 1.6s ease-in-out infinite; }
+.ball-core.whipped { animation: ball-whip 0.45s ease; }
+.ball-core.flash-ok { box-shadow: 0 0 0 2px var(--ok), 0 2px 8px rgba(0, 0, 0, 0.45); }
+.ball-core.flash-warn { box-shadow: 0 0 0 2px var(--warn), 0 2px 8px rgba(0, 0, 0, 0.45); }
+.ball-core.flash-crit { box-shadow: 0 0 0 2px var(--crit), 0 2px 8px rgba(0, 0, 0, 0.45); }
+.ball-icon { width: 100%; height: 100%; object-fit: contain; clip-path: circle(42.4%); transform: scale(1.18); pointer-events: none; }
+.ball-letter { font-size: 18px; font-weight: 700; }
+.ball-overlay { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ball-badge { position: absolute; top: -2px; right: -2px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--crit); color: #fff; font-size: 9px; font-weight: 700; line-height: 14px; text-align: center; }
+@keyframes ball-pulse { 50% { box-shadow: 0 0 0 4px rgba(255, 159, 10, 0.55), 0 2px 8px rgba(0, 0, 0, 0.45); } }
+@keyframes ball-whip {
+  0% { transform: scale(1) rotate(0); }
+  20% { transform: scale(0.85) rotate(-14deg); }
+  45% { transform: scale(1.12) rotate(10deg); }
+  70% { transform: scale(0.97) rotate(-4deg); }
+  100% { transform: scale(1) rotate(0); }
+}

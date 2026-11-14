@@ -2,14 +2,17 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { ProviderUsage, SettingsView } from "./types";
+import type { ProviderUsage, SettingsView, WatchdogView } from "./types";
 import { ProviderCard } from "./components/ProviderCard";
 import { SettingsPanel } from "./components/SettingsPanel";
+import { WatchdogPanel } from "./components/WatchdogPanel";
 
 export default function App() {
   const [usage, setUsage] = useState<ProviderUsage[]>([]);
   const [loading, setLoading] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [watchdog, setWatchdog] = useState(false);
+  const [watchView, setWatchView] = useState<WatchdogView | null>(null);
   const [now, setNow] = useState(Date.now());
   const [pinned, setPinned] = useState(true);
 
@@ -30,11 +33,13 @@ export default function App() {
   useEffect(() => {
     invoke<ProviderUsage[]>("get_usage").then((u) => (u.length ? setUsage(u) : refresh(false)));
     invoke<SettingsView>("get_settings").then((v) => setPinned(v.settings.pin_panel));
+    invoke<WatchdogView>("get_watchdog").then(setWatchView);
     const subs = [
       listen<ProviderUsage[]>("usage-updated", (e) => {
         setUsage(e.payload);
         setLoading(false);
       }),
+      listen<WatchdogView>("watchdog-updated", (e) => setWatchView(e.payload)),
       listen("usage-refreshing", () => setLoading(true)),
       listen("popover-shown", () => {
         setNow(Date.now());
@@ -47,6 +52,12 @@ export default function App() {
       subs.forEach((p) => p.then((f) => f()));
     };
   }, []);
+
+  const suspicious = watchView?.sessions.filter((s) => s.state === "stalled" || s.state === "stopped").length ?? 0;
+  const alertsByAgent = new Map<string, number>();
+  watchView?.sessions.forEach((s) => {
+    if (s.state === "stalled" || s.state === "stopped") alertsByAgent.set(s.agent, (alertsByAgent.get(s.agent) ?? 0) + 1);
+  });
 
   return (
     <div className="panel">
@@ -61,7 +72,17 @@ export default function App() {
         <button className="icon" title="刷新（重新读取凭据）" onClick={() => refresh(true)} disabled={loading}>
           <span className={loading ? "spin" : ""}>↻</span>
         </button>
-        <button className="icon" title="设置" onClick={() => setSettings(!settings)}>
+        <button
+          className={`icon watch ${suspicious > 0 ? "alert" : ""}`}
+          title={suspicious > 0 ? `监工：${suspicious} 个会话疑似停止` : "监工"}
+          onClick={() => {
+            setWatchdog(!watchdog);
+            setSettings(false);
+          }}
+        >
+          👁{suspicious > 0 && <span className="watch-badge">{suspicious}</span>}
+        </button>
+        <button className="icon" title="设置" onClick={() => { setSettings(!settings); setWatchdog(false); }}>
           ⚙
         </button>
         <button className="icon" title="退出" onClick={() => invoke("quit")}>
@@ -69,12 +90,14 @@ export default function App() {
         </button>
       </div>
       <div className="scroll">
-        {settings ? (
+        {watchdog ? (
+          <WatchdogPanel onClose={() => setWatchdog(false)} />
+        ) : settings ? (
           <SettingsPanel onClose={() => setSettings(false)} />
         ) : usage.length === 0 ? (
           <div className="empty muted">{loading ? "正在读取…" : "未启用任何 Agent"}</div>
         ) : (
-          usage.map((u) => <ProviderCard key={u.id} u={u} now={now} />)
+          usage.map((u) => <ProviderCard key={u.id} u={u} now={now} alerts={alertsByAgent.get(u.id) ?? 0} />)
         )}
       </div>
       <div className="edge edge-l" title="拖动调整宽度" onMouseDown={(e) => { e.preventDefault(); getCurrentWindow().startResizeDragging("West"); }} />

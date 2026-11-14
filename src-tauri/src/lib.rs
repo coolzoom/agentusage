@@ -2,6 +2,7 @@ pub mod model;
 pub mod providers;
 pub mod secrets;
 pub mod settings;
+pub mod watchdog;
 
 use model::ProviderUsage;
 use settings::Settings;
@@ -118,8 +119,47 @@ fn quit(app: AppHandle) {
     app.exit(0);
 }
 
+#[tauri::command]
+fn get_watchdog(state: State<'_, watchdog::Watchdog>) -> watchdog::WatchdogView {
+    state.view()
+}
+
+#[tauri::command]
+fn set_watching(id: String, enabled: bool) -> Result<(), String> {
+    let mut s = Settings::load();
+    if enabled && !s.monitor.watched.iter().any(|w| w == &id) {
+        s.monitor.watched.push(id);
+    } else if !enabled {
+        s.monitor.watched.retain(|w| w != &id);
+        s.monitor.auto_nudge.retain(|w| w != &id);
+    }
+    s.save().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_auto_nudge(id: String, enabled: bool) -> Result<(), String> {
+    let mut s = Settings::load();
+    if enabled && !s.monitor.auto_nudge.iter().any(|w| w == &id) {
+        s.monitor.auto_nudge.push(id);
+    } else if !enabled {
+        s.monitor.auto_nudge.retain(|w| w != &id);
+    }
+    s.save().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn nudge_now(state: State<'_, watchdog::Watchdog>, agent: String, session: String, text: Option<String>) -> Result<String, String> {
+    let text = text.unwrap_or_else(|| Settings::load().monitor.nudge_text.clone());
+    state.nudge_now(&agent, &session, &text)
+}
+
+#[tauri::command]
+fn dismiss_nudge(state: State<'_, watchdog::Watchdog>, agent: String, session: String) {
+    state.dismiss(&agent, &session);
+}
+
 const PANEL_WIDTH: f64 = 380.0;
-const PANEL_MIN_WIDTH: f64 = 300.0;
+const PANEL_MIN_WIDTH: f64 = 360.0;
 const PANEL_MIN_HEIGHT: f64 = 260.0;
 
 /// Restores the saved size, or defaults on first run.
@@ -169,7 +209,8 @@ fn toggle_window(app: &AppHandle, rect: Option<Rect>) {
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
-        .invoke_handler(tauri::generate_handler![get_usage, refresh, get_settings, save_settings, set_token, set_pinned, quit])
+        .manage(watchdog::Watchdog::default())
+        .invoke_handler(tauri::generate_handler![get_usage, refresh, get_settings, save_settings, set_token, set_pinned, quit, get_watchdog, set_watching, set_auto_nudge, nudge_now, dismiss_nudge])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -238,6 +279,16 @@ pub fn run() {
                     do_refresh(&handle).await;
                     let mins = Settings::load().refresh_minutes.max(1);
                     tokio::time::sleep(Duration::from_secs(mins * 60)).await;
+                }
+            });
+
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    let h = handle.clone();
+                    let _ = tauri::async_runtime::spawn_blocking(move || h.state::<watchdog::Watchdog>().tick(&h)).await;
+                    let secs = Settings::load().monitor.interval_secs.max(10);
+                    tokio::time::sleep(Duration::from_secs(secs)).await;
                 }
             });
             Ok(())

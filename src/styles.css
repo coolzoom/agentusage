@@ -44,8 +44,8 @@ button.pin.active { filter: none; opacity: 1; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .spin { display: inline-block; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.scroll { flex: 1; overflow-y: auto; padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 8px; }
-.card { background: var(--card); border-radius: 10px; padding: 10px 12px; border: 1px solid var(--line); }
+.scroll { flex: 1; overflow-y: auto; padding: 8px 10px 10px; display: grid; grid-template-columns: repeat(auto-fill, 340px); justify-content: space-evenly; align-content: start; gap: 8px; }
+.card { background: var(--card); border-radius: 10px; padding: 10px 12px; border: 1px solid var(--line); min-width: 0; }
 .card.dim { opacity: 0.75; }
 .card-head { display: flex; align-items: center; gap: 6px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; }
@@ -68,7 +68,8 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 .fill.warn { background: var(--warn); }
 .fill.crit { background: var(--crit); }
 .win-reset { font-size: 11px; margin-top: 3px; }
-.empty { text-align: center; padding: 40px 0; }
+.empty { grid-column: 1 / -1; text-align: center; padding: 40px 0; }
+.settings { grid-column: 1 / -1; }
 .settings h3 { font-size: 12px; margin: 8px 0 6px; color: var(--muted); font-weight: 600; }
 .settings .row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .settings input.token, .settings select, .settings input[type="number"] { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
@@ -79,3 +80,19 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 .settings .sortable.dragging .handle { cursor: grabbing; }
 .settings .actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; margin-top: 8px; }
 .settings .actions .muted { flex: 1; }
+button.icon.watch { position: relative; }
+button.icon.watch.alert { color: var(--crit); }
+.watch-badge { position: absolute; top: -4px; right: -6px; font-size: 9px; background: var(--crit); color: #fff; border-radius: 6px; padding: 0 3px; line-height: 12px; }
+.watch-alert { font-size: 10px; color: var(--crit); border: 1px solid var(--crit); border-radius: 4px; padding: 0 4px; }
+.watch-agent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.watch-agent { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.watch-session { display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.watch-session.warn { border-color: var(--warn); }
+.watch-state { font-size: 14px; width: 16px; text-align: center; flex-shrink: 0; }
+.watch-session.warn .watch-state { color: var(--warn); }
+.watch-main { flex: 1; min-width: 0; }
+.watch-title { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.watch-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.watch-actions button { font-size: 11px; padding: 2px 8px; }
+.watch-event { padding: 1px 0; user-select: text; }
+.settings input:not([type]) { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }

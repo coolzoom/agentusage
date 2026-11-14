@@ -13,7 +13,7 @@ const COLORS: Record<string, string> = {
   qoder: "#e11d48",
 };
 
-export function ProviderCard({ u, now }: { u: ProviderUsage; now: number }) {
+export function ProviderCard({ u, now, alerts }: { u: ProviderUsage; now: number; alerts: number }) {
   const s = u.status;
   const bad = s.type === "not_logged_in" || s.type === "error";
   return (
@@ -21,6 +21,7 @@ export function ProviderCard({ u, now }: { u: ProviderUsage; now: number }) {
       <header className="card-head">
         <span className="dot" style={{ background: COLORS[u.id] ?? "#888" }} />
         <span className="name">{u.name}</span>
+        {alerts > 0 && <span className="watch-alert" title={`监工：${alerts} 个会话疑似停止`}>⚠{alerts}</span>}
         {u.plan && <span className="plan">{u.plan}</span>}
         <span className="spacer" />
         <span className="muted small" title={u.source ?? ""}>

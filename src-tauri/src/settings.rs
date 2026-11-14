@@ -19,11 +19,51 @@ pub struct Settings {
     pub panel_width: Option<f64>,
     /// User-chosen display order of provider ids; unknown/new providers go last.
     pub order: Vec<String>,
+    /// Session watchdog.
+    pub monitor: MonitorSettings,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MonitorSettings {
+    pub enabled: bool,
+    /// Agent ids being watched (per-agent on/off).
+    pub watched: Vec<String>,
+    /// Agents allowed to auto-inject the nudge text. Others only notify.
+    pub auto_nudge: Vec<String>,
+    /// Scan interval seconds.
+    pub interval_secs: u64,
+    /// No-activity threshold (minutes) before a session is suspicious.
+    pub stall_minutes: u64,
+    /// Grace period before the pending auto-nudge fires.
+    pub nudge_delay_secs: u64,
+    /// Text sent to the stalled session.
+    pub nudge_text: String,
+    /// Max nudges per stall episode.
+    pub max_nudges: u32,
+    /// Minutes to wait before nudging the same session again.
+    pub cooldown_minutes: u64,
+}
+
+impl Default for MonitorSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            watched: vec!["devin".into(), "claude".into(), "codex".into()],
+            auto_nudge: vec!["devin".into(), "claude".into(), "codex".into()],
+            interval_secs: 30,
+            stall_minutes: 3,
+            nudge_delay_secs: 60,
+            nudge_text: "continue".into(),
+            max_nudges: 3,
+            cooldown_minutes: 10,
+        }
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true, pin_panel: true, panel_height: None, panel_width: None, order: vec![] }
+        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true, pin_panel: true, panel_height: None, panel_width: None, order: vec![], monitor: MonitorSettings::default() }
     }
 }
 

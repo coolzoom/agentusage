@@ -111,6 +111,15 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         </select>
       </div>
       <div className="row">
+        <label>鞭策动作（左键点悬浮条 agent）</label>
+        <select value={s.whip_action} onChange={(e) => update({ whip_action: e.target.value as Settings["whip_action"] })}>
+          <option value="whip">抽鞭子</option>
+          <option value="slap">巴掌打脸</option>
+          <option value="spank">打屁股</option>
+          <option value="random">随机</option>
+        </select>
+      </div>
+      <div className="row">
         <label>
           <input type="checkbox" checked={s.show_tray_percent} onChange={(e) => update({ show_tray_percent: e.target.checked })} /> 菜单栏显示最高用量 %
         </label>

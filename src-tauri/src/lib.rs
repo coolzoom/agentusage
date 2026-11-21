@@ -4,6 +4,7 @@ pub mod providers;
 pub mod secrets;
 pub mod settings;
 pub mod watchdog;
+pub mod whips;
 
 use model::ProviderUsage;
 use settings::Settings;
@@ -163,7 +164,7 @@ fn dismiss_nudge(state: State<'_, watchdog::Watchdog>, agent: String, session: S
     state.dismiss(&agent, &session);
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone)]
 struct BallNudge {
     /// The agent has a watcher that can inject text.
     supported: bool,
@@ -173,11 +174,19 @@ struct BallNudge {
     failed: Vec<String>,
 }
 
-/// Ball center click: nudge the agent's stalled/stopped sessions in parallel.
+#[derive(serde::Serialize, Clone)]
+struct WhipResult {
+    agent: String,
+    result: BallNudge,
+}
+
+/// Ball click (after the stage asked why): nudge the agent's stalled/stopped sessions in parallel.
+/// Recorded on the leaderboard only when at least one session was actually nudged.
 #[tauri::command]
-async fn ball_nudge(app: AppHandle, agent: String) -> BallNudge {
+async fn ball_nudge(app: AppHandle, agent: String, action: Option<String>, reason: Option<String>) -> BallNudge {
     let fallback = BallNudge { supported: true, monitoring: true, nudged: vec![], failed: vec!["内部错误".into()] };
-    tauri::async_runtime::spawn_blocking(move || {
+    let (a, ag) = (app.clone(), agent.clone());
+    let r = tauri::async_runtime::spawn_blocking(move || {
         use watchdog::types::SessionState;
         let supported = watchdog::WATCHABLE.iter().any(|(id, _)| *id == agent);
         let s = Settings::load();
@@ -212,7 +221,73 @@ async fn ball_nudge(app: AppHandle, agent: String) -> BallNudge {
         BallNudge { supported, monitoring, nudged, failed }
     })
     .await
-    .unwrap_or(fallback)
+    .unwrap_or(fallback);
+    if let (Some(action), Some(reason)) = (action, reason) {
+        if !r.nudged.is_empty() && whips::ACTIONS.contains(&action.as_str()) && whips::REASONS.contains(&reason.as_str()) {
+            let rec = whips::WhipRecord { at: chrono::Utc::now().timestamp_millis(), agent: ag.clone(), action, reason, sessions: r.nudged.len() as u32 };
+            if whips::append(&rec).is_ok() {
+                let _ = a.emit("whips-updated", ());
+            }
+        }
+    }
+    let _ = a.emit("whip-result", WhipResult { agent: ag, result: r.clone() });
+    r
+}
+
+#[derive(serde::Serialize, Clone)]
+struct WhipStart {
+    agent: String,
+    action: String,
+}
+
+fn resolve_action(a: &str) -> String {
+    if whips::ACTIONS.contains(&a) {
+        return a.to_string();
+    }
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0) as usize;
+    whips::ACTIONS[n % whips::ACTIONS.len()].to_string()
+}
+
+/// Covers the ball's monitor with the transparent stage window and starts the whip scene.
+#[tauri::command]
+fn start_whip(app: AppHandle, agent: String) {
+    let Some(stage) = app.get_webview_window("stage") else { return };
+    let monitor = app.get_webview_window("ball").and_then(|b| b.current_monitor().ok().flatten()).or_else(|| stage.primary_monitor().ok().flatten());
+    if let Some(m) = monitor {
+        let s = m.scale_factor();
+        let _ = stage.set_size(LogicalSize::new(m.size().width as f64 / s, m.size().height as f64 / s));
+        let _ = stage.set_position(LogicalPosition::new(m.position().x as f64 / s, m.position().y as f64 / s));
+    }
+    let _ = stage.show();
+    let _ = stage.set_focus();
+    let action = resolve_action(&Settings::load().whip_action);
+    let _ = app.emit_to("stage", "whip-start", WhipStart { agent, action });
+}
+
+#[tauri::command]
+fn end_whip(app: AppHandle) {
+    if let Some(stage) = app.get_webview_window("stage") {
+        let _ = stage.hide();
+    }
+}
+
+/// Leaderboard; `days` = today plus the previous N-1 days (0/1 = today only), None = all time.
+#[tauri::command]
+fn get_whip_stats(days: Option<u32>) -> whips::WhipStats {
+    use chrono::{Duration as CDuration, Local, TimeZone};
+    let since = days.and_then(|d| {
+        let midnight = Local::now().date_naive().and_hms_opt(0, 0, 0)?;
+        let today = Local.from_local_datetime(&midnight).earliest()?;
+        Some((today - CDuration::days(d.saturating_sub(1) as i64)).timestamp_millis())
+    });
+    whips::stats(&whips::load(), since)
+}
+
+#[tauri::command]
+fn clear_whip_log(app: AppHandle) -> Result<(), String> {
+    whips::clear().map_err(|e| e.to_string())?;
+    let _ = app.emit("whips-updated", ());
+    Ok(())
 }
 
 /// PNG data URLs of installed agents' app icons (missing apps are omitted).
@@ -378,7 +453,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
         .manage(watchdog::Watchdog::default())
-        .invoke_handler(tauri::generate_handler![get_usage, refresh, get_settings, save_settings, set_token, set_pinned, quit, get_watchdog, set_watching, set_auto_nudge, nudge_now, dismiss_nudge, ball_nudge, agent_icons, set_ball_bounds, toggle_panel])
+        .invoke_handler(tauri::generate_handler![get_usage, refresh, get_settings, save_settings, set_token, set_pinned, quit, get_watchdog, set_watching, set_auto_nudge, nudge_now, dismiss_nudge, ball_nudge, agent_icons, set_ball_bounds, toggle_panel, start_whip, end_whip, get_whip_stats, clear_whip_log])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);

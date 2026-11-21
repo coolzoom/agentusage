@@ -1,4 +1,4 @@
-import type { UsageWindow } from "./types";
+import type { BallNudge, UsageWindow } from "./types";
 
 export function countdown(iso: string | null, now: number): string | null {
   if (!iso) return null;
@@ -50,4 +50,33 @@ export function ago(iso: string, now: number): string {
   if (s < 60) return "刚刚";
   if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
   return `${Math.floor(s / 3600)} 小时前`;
+}
+
+export const AGENT_COLORS: Record<string, string> = {
+  codex: "#10a37f",
+  claude: "#d97757",
+  cursor: "#6b7280",
+  devin: "#2563eb",
+  trae: "#22c55e",
+  codebuddy: "#006eff",
+  workbuddy: "#7c3aed",
+  qoder: "#e11d48",
+};
+
+export const WHIP_ACTIONS: Record<string, string> = { whip: "抽鞭子", slap: "打脸", spank: "打屁股" };
+export const WHIP_REASONS: [string, string][] = [
+  ["lazy", "偷懒"],
+  ["interrupted", "中断"],
+  ["dumb", "太傻"],
+  ["mistake", "犯错"],
+];
+
+export type Tone = "ok" | "warn" | "crit";
+
+export function flashOf(r: BallNudge): { text: string; tone: Tone } {
+  if (!r.supported) return { text: "不支持", tone: "warn" };
+  if (!r.monitoring) return { text: "未监工", tone: "warn" };
+  if (r.failed.length) return { text: `失败${r.failed.length}`, tone: "crit" };
+  if (r.nudged.length) return { text: `鞭策${r.nudged.length}`, tone: "ok" };
+  return { text: "在干活", tone: "ok" };
 }

@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
+import * as THREE from "three";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { ProviderUsage, WatchdogView, WatchedSession } from "../types";
-import { countdown, kindLabel, level } from "../format";
+import type { ProviderUsage, WatchdogView, WatchedSession, WhipResult } from "../types";
+import { AGENT_COLORS, countdown, flashOf, kindLabel, level, type Tone } from "../format";
+import { HEAD_Y, createCharacter, faceTexture, setDim, setPose, type Character } from "../three/character";
 
 const CORE_R = 22;
 const RING_W = 4;
@@ -14,6 +16,9 @@ const ROW_PAD = 2;
 const DRAG_THRESHOLD = 3;
 const HANDLE = 18;
 const COLLAPSED_KEY = "ball-collapsed";
+/** Head center to feet, in px. */
+const BODY = Math.round(HEAD_Y * CORE_R) + 4;
+const FPS = 24;
 
 interface Ring {
   key: string;
@@ -22,29 +27,23 @@ interface Ring {
   resetsAt: string | null;
 }
 
-interface BallNudge {
-  supported: boolean;
-  monitoring: boolean;
-  nudged: string[];
-  failed: string[];
-}
-
-type Tone = "ok" | "warn" | "crit";
-
 function ringsOf(u: ProviderUsage): Ring[] {
   return u.windows
     .filter((w) => w.used_percent != null)
     .map((w, i) => ({ key: `${u.id}:${i}`, label: w.label || kindLabel[w.kind], pct: Math.min(100, Math.max(0, w.used_percent!)), resetsAt: w.resets_at }));
 }
 
-const ballSize = (rings: number) => 2 * (CORE_R + GAP + rings * (RING_W + GAP) + PAD);
+const ringBox = (rings: number) => 2 * (CORE_R + GAP + rings * (RING_W + GAP) + PAD);
+const slotH = (rings: number) => ringBox(rings) / 2 + BODY;
 
-function AgentBall({ u, icon, stalled, onPress }: { u: ProviderUsage; icon?: string; stalled: WatchedSession[]; onPress: (e: MouseEvent, click: () => void) => void }) {
+function AgentSlot({ u, stalled, slotRef, onPress }: { u: ProviderUsage; stalled: WatchedSession[]; slotRef: (el: HTMLDivElement | null) => void; onPress: (e: MouseEvent, click: () => void) => void }) {
   const [hover, setHover] = useState<Ring | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [whipping, setWhipping] = useState(false);
   const [flash, setFlash] = useState<{ text: string; tone: Tone } | null>(null);
 
+  useEffect(() => {
+    const sub = listen<WhipResult>("whip-result", (e) => e.payload.agent === u.id && setFlash(flashOf(e.payload.result)));
+    return () => void sub.then((f) => f());
+  }, [u.id]);
   useEffect(() => {
     if (!flash) return;
     const t = setTimeout(() => setFlash(null), 2500);
@@ -52,39 +51,16 @@ function AgentBall({ u, icon, stalled, onPress }: { u: ProviderUsage; icon?: str
   }, [flash]);
 
   const rings = ringsOf(u);
-  const size = ballSize(rings.length);
+  const size = ringBox(rings.length);
   const c = size / 2;
-  const healthy = u.status.type === "ok" || u.status.type === "stale";
-
-  const nudge = async () => {
-    if (busy) return;
-    setWhipping(true);
-    setBusy(true);
-    try {
-      const r = await invoke<BallNudge>("ball_nudge", { agent: u.id });
-      if (!r.supported) setFlash({ text: "不支持", tone: "warn" });
-      else if (!r.monitoring) setFlash({ text: "未监工", tone: "warn" });
-      else if (r.failed.length) setFlash({ text: `失败${r.failed.length}`, tone: "crit" });
-      else if (r.nudged.length) setFlash({ text: `鞭策${r.nudged.length}`, tone: "ok" });
-      else setFlash({ text: "在干活", tone: "ok" });
-    } catch {
-      setFlash({ text: "失败", tone: "crit" });
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const lines = rings.map((r) => `${r.label} ${r.pct.toFixed(0)}%${r.resetsAt ? `（${countdown(r.resetsAt, Date.now())}后重置）` : ""}`);
   const statusMsg = u.status.type === "ok" ? null : u.status.message;
   const tip = [u.name, ...lines, statusMsg, stalled.length ? `${stalled.length} 个会话停下了` : null, "左键鞭策 · 拖动移动 · 右键面板"].filter(Boolean).join("\n");
-
-  let overlay: string | null = null;
-  if (busy) overlay = "…";
-  else if (flash) overlay = flash.text;
-  else if (hover) overlay = `${hover.pct.toFixed(0)}%`;
+  const overlay = flash?.text ?? (hover ? `${hover.pct.toFixed(0)}%` : null);
+  const head = { left: c - CORE_R, top: c - CORE_R, width: CORE_R * 2, height: CORE_R * 2 };
 
   return (
-    <div className={`agent-ball ${healthy ? "" : "dim"}`} style={{ width: size, height: size }} title={tip} data-agent={u.id}>
+    <div ref={slotRef} className="agent-slot" style={{ width: size, height: slotH(rings.length) }} title={tip} data-agent={u.id} onMouseDown={(e) => onPress(e, () => invoke("start_whip", { agent: u.id }))}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         {rings.map((r, i) => {
           const rad = CORE_R + GAP + RING_W / 2 + i * (RING_W + GAP);
@@ -106,26 +82,91 @@ function AgentBall({ u, icon, stalled, onPress }: { u: ProviderUsage; icon?: str
           );
         })}
       </svg>
-      <div
-        className={`ball-core ${stalled.length ? "alert" : ""} ${whipping ? "whipped" : ""} ${flash ? `flash-${flash.tone}` : ""}`}
-        style={{ width: CORE_R * 2, height: CORE_R * 2 }}
-        onMouseDown={(e) => onPress(e, nudge)}
-        onAnimationEnd={(e) => e.animationName === "ball-whip" && setWhipping(false)}
-      >
-        {icon ? <img className="ball-icon" src={icon} alt="" draggable={false} /> : <span className="ball-letter">{u.name.slice(0, 1)}</span>}
-        {overlay && <span className="ball-overlay">{overlay}</span>}
-        {stalled.length > 0 && !overlay && <span className="ball-badge">{stalled.length}</span>}
-      </div>
+      {overlay && <span className={`ball-overlay ${flash ? `flash-${flash.tone}` : ""}`} style={head}>{overlay}</span>}
+      {stalled.length > 0 && !overlay && <span className="ball-badge" style={{ left: c + CORE_R - 12, top: c - CORE_R - 2 }}>{stalled.length}</span>}
     </div>
   );
+}
+
+interface Actor {
+  c: Character;
+  stalled: boolean;
+  phase: number;
+}
+
+/** One WebGL canvas behind the whole row; each character stands in its slot (1 world unit = 1 CSS px). */
+function useRowScene(canvas: RefObject<HTMLCanvasElement | null>, row: RefObject<HTMLDivElement | null>, slots: RefObject<Map<string, HTMLDivElement>>, active: boolean) {
+  const scene = useRef<{ renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.OrthographicCamera; actors: Map<string, Actor> } | null>(null);
+
+  useEffect(() => {
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas.current!, alpha: true, antialias: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setClearColor(0, 0);
+    const s = new THREE.Scene();
+    s.add(new THREE.HemisphereLight(0xffffff, 0x555566, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+    sun.position.set(1, 2, 3);
+    s.add(sun);
+    const camera = new THREE.OrthographicCamera(0, 1, 0, -1, 1, 400);
+    camera.position.z = 200;
+    scene.current = { renderer, scene: s, camera, actors: new Map() };
+    return () => {
+      scene.current?.actors.forEach((a) => a.c.dispose());
+      renderer.dispose();
+      scene.current = null;
+    };
+  }, [canvas]);
+
+  useEffect(() => {
+    if (!active) return;
+    let raf = 0;
+    let last = 0;
+    const t0 = performance.now();
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const sc = scene.current;
+      if (!sc || document.hidden || now - last < 1000 / FPS) return;
+      last = now;
+      const rowEl = row.current!;
+      const w = rowEl.clientWidth;
+      const h = rowEl.clientHeight;
+      const size = sc.renderer.getSize(new THREE.Vector2());
+      if (size.x !== w || size.y !== h) {
+        sc.renderer.setSize(w, h, false);
+        Object.assign(sc.camera, { right: w, bottom: -h });
+        sc.camera.updateProjectionMatrix();
+      }
+      const rr = rowEl.getBoundingClientRect();
+      const t = (now - t0) / 1000;
+      sc.actors.forEach((a, id) => {
+        const el = slots.current.get(id);
+        a.c.root.visible = !!el;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const headY = r.top - rr.top + r.width / 2;
+        a.c.root.position.set(r.left - rr.left + r.width / 2, -(headY + HEAD_Y * CORE_R), 0);
+        setPose(a.c, a.stalled ? "stalled" : "idle", t + a.phase);
+      });
+      sc.renderer.render(sc.scene, sc.camera);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [active, row, slots]);
+
+  return scene;
 }
 
 export function Ball() {
   const [usage, setUsage] = useState<ProviderUsage[]>([]);
   const [watch, setWatch] = useState<WatchdogView | null>(null);
   const [icons, setIcons] = useState<Record<string, string>>({});
+  const [, setBuilt] = useState(0);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === "1");
   const press = useRef<{ x: number; y: number; dragging: boolean; click: () => void } | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const slots = useRef(new Map<string, HTMLDivElement>());
+  const scene = useRowScene(canvasRef, rowRef, slots, !collapsed && usage.length > 0);
 
   useEffect(() => {
     invoke<ProviderUsage[]>("get_usage").then(setUsage);
@@ -140,10 +181,47 @@ export function Ball() {
     invoke<Record<string, string>>("agent_icons", { ids: idsKey.split(",") }).then(setIcons);
   }, [idsKey]);
 
-  const sizes = usage.map((u) => ballSize(ringsOf(u).length));
-  const ballsWidth = sizes.length ? sizes.reduce((a, b) => a + b, 0) + ROW_GAP * (sizes.length - 1) : ballSize(0);
-  const width = collapsed ? HANDLE + ROW_PAD * 2 : HANDLE + ROW_GAP + ballsWidth + ROW_PAD * 2;
-  const height = collapsed ? HANDLE + ROW_PAD * 2 : (sizes.length ? Math.max(...sizes) : ballSize(0)) + ROW_PAD * 2;
+  const stalledOf = (id: string) => watch?.sessions.filter((s) => s.agent === id && (s.state === "stalled" || s.state === "stopped")) ?? [];
+
+  // (Re)build characters when the agent set or icons change.
+  useEffect(() => {
+    let cancelled = false;
+    const sc = scene.current;
+    if (!sc) return;
+    const ids = idsKey ? idsKey.split(",") : [];
+    Promise.all(ids.map((id) => faceTexture(icons[id], usage.find((u) => u.id === id)?.name.slice(0, 1) ?? "?"))).then((texs) => {
+      if (cancelled) return;
+      sc.actors.forEach((a) => {
+        sc.scene.remove(a.c.root);
+        a.c.dispose();
+      });
+      sc.actors.clear();
+      ids.forEach((id, i) => {
+        const c = createCharacter(texs[i], AGENT_COLORS[id] ?? "#6b7280");
+        c.root.scale.setScalar(CORE_R);
+        sc.scene.add(c.root);
+        sc.actors.set(id, { c, stalled: false, phase: i * 1.7 });
+      });
+      setBuilt((n) => n + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [idsKey, icons, scene]);
+
+  useEffect(() => {
+    scene.current?.actors.forEach((a, id) => {
+      const u = usage.find((x) => x.id === id);
+      a.stalled = stalledOf(id).length > 0;
+      setDim(a.c, !!u && u.status.type !== "ok" && u.status.type !== "stale");
+    });
+  });
+
+  const heights = usage.map((u) => slotH(ringsOf(u).length));
+  const widths = usage.map((u) => ringBox(ringsOf(u).length));
+  const slotsWidth = widths.length ? widths.reduce((a, b) => a + b, 0) + ROW_GAP * (widths.length - 1) : ringBox(0);
+  const width = collapsed ? HANDLE + ROW_PAD * 2 : HANDLE + ROW_GAP + slotsWidth + ROW_PAD * 2;
+  const height = collapsed ? HANDLE + ROW_PAD * 2 : (heights.length ? Math.max(...heights) : ringBox(0)) + ROW_PAD * 2;
 
   const toggleCollapsed = () => {
     setCollapsed((v) => {
@@ -185,13 +263,14 @@ export function Ball() {
   };
   const onContext = (e: MouseEvent) => {
     e.preventDefault();
-    const ball = (e.target as HTMLElement).closest(".agent-ball") as HTMLElement | null;
-    const rect = ball?.getBoundingClientRect();
+    const slot = (e.target as Element).closest(".agent-slot") as HTMLElement | null;
+    const rect = slot?.getBoundingClientRect();
     invoke("toggle_panel", { left: rect?.left ?? 0, width: rect?.width ?? window.innerWidth });
   };
 
   return (
-    <div className="ball-row" style={{ padding: ROW_PAD, gap: ROW_GAP }} onMouseDown={onRowDown} onMouseMove={onMove} onMouseUp={onUp} onContextMenu={onContext}>
+    <div ref={rowRef} className="ball-row" style={{ padding: ROW_PAD, gap: ROW_GAP }} onMouseDown={onRowDown} onMouseMove={onMove} onMouseUp={onUp} onContextMenu={onContext}>
+      <canvas ref={canvasRef} className="ball-canvas" style={{ display: collapsed ? "none" : undefined }} />
       <div
         className={`ball-handle ${level(maxPct)} ${anyStalled ? "alert" : ""}`}
         style={{ width: HANDLE, height: HANDLE }}
@@ -201,15 +280,22 @@ export function Ball() {
         {collapsed ? "›" : "‹"}
       </div>
       {!collapsed && usage.length === 0 && (
-        <div className="agent-ball" style={{ width: ballSize(0), height: ballSize(0) }} title="正在获取用量…">
-          <div className="ball-core" style={{ width: CORE_R * 2, height: CORE_R * 2 }}>
-            <span className="ball-letter">…</span>
-          </div>
+        <div className="agent-slot loading" style={{ width: ringBox(0), height: ringBox(0) }} title="正在获取用量…">
+          …
         </div>
       )}
       {!collapsed &&
         usage.map((u) => (
-          <AgentBall key={u.id} u={u} icon={icons[u.id]} stalled={watch?.sessions.filter((s) => s.agent === u.id && (s.state === "stalled" || s.state === "stopped")) ?? []} onPress={onPress} />
+          <AgentSlot
+            key={u.id}
+            u={u}
+            stalled={stalledOf(u.id)}
+            onPress={onPress}
+            slotRef={(el) => {
+              if (el) slots.current.set(u.id, el);
+              else slots.current.delete(u.id);
+            }}
+          />
         ))}
     </div>
   );

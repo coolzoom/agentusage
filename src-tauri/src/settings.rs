@@ -23,6 +23,8 @@ pub struct Settings {
     pub ball_anchor: Option<(f64, f64)>,
     /// Session watchdog.
     pub monitor: MonitorSettings,
+    /// Ball click punishment: "whip" | "slap" | "spank" | "random".
+    pub whip_action: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,7 +67,7 @@ impl Default for MonitorSettings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true, pin_panel: true, panel_height: None, panel_width: None, order: vec![], ball_anchor: None, monitor: MonitorSettings::default() }
+        Self { disabled: vec![], refresh_minutes: 5, trae_region: "auto".into(), show_tray_percent: true, pin_panel: true, panel_height: None, panel_width: None, order: vec![], ball_anchor: None, monitor: MonitorSettings::default(), whip_action: "whip".into() }
     }
 }
 

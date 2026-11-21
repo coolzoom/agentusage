@@ -6,12 +6,14 @@ import type { ProviderUsage, SettingsView, WatchdogView } from "./types";
 import { ProviderCard } from "./components/ProviderCard";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { WatchdogPanel } from "./components/WatchdogPanel";
+import { WhipBoard } from "./components/WhipBoard";
 
 export default function App() {
   const [usage, setUsage] = useState<ProviderUsage[]>([]);
   const [loading, setLoading] = useState(false);
   const [settings, setSettings] = useState(false);
   const [watchdog, setWatchdog] = useState(false);
+  const [board, setBoard] = useState(false);
   const [watchView, setWatchView] = useState<WatchdogView | null>(null);
   const [now, setNow] = useState(Date.now());
   const [pinned, setPinned] = useState(true);
@@ -78,11 +80,15 @@ export default function App() {
           onClick={() => {
             setWatchdog(!watchdog);
             setSettings(false);
+            setBoard(false);
           }}
         >
           👁{suspicious > 0 && <span className="watch-badge">{suspicious}</span>}
         </button>
-        <button className="icon" title="设置" onClick={() => { setSettings(!settings); setWatchdog(false); }}>
+        <button className={`icon ${board ? "active" : ""}`} title="挨打排行榜" onClick={() => { setBoard(!board); setSettings(false); setWatchdog(false); }}>
+          🏆
+        </button>
+        <button className="icon" title="设置" onClick={() => { setSettings(!settings); setWatchdog(false); setBoard(false); }}>
           ⚙
         </button>
         <button className="icon" title="退出" onClick={() => invoke("quit")}>
@@ -90,7 +96,9 @@ export default function App() {
         </button>
       </div>
       <div className="scroll">
-        {watchdog ? (
+        {board ? (
+          <WhipBoard onClose={() => setBoard(false)} />
+        ) : watchdog ? (
           <WatchdogPanel onClose={() => setWatchdog(false)} />
         ) : settings ? (
           <SettingsPanel onClose={() => setSettings(false)} />

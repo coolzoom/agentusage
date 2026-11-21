@@ -50,6 +50,7 @@ export interface Settings {
   panel_height: number | null;
   order: string[];
   monitor: MonitorSettings;
+  whip_action: WhipAction | "random";
 }
 
 export type SessionState = "running" | "idle" | "stalled" | "stopped";
@@ -87,4 +88,45 @@ export interface SettingsView {
   settings: Settings;
   tokens: Record<string, boolean>;
   providers: [string, string][];
+}
+
+export interface BallNudge {
+  supported: boolean;
+  monitoring: boolean;
+  nudged: string[];
+  failed: string[];
+}
+
+export interface WhipResult {
+  agent: string;
+  result: BallNudge;
+}
+
+export type WhipAction = "whip" | "slap" | "spank";
+export type WhipReason = "lazy" | "interrupted" | "dumb" | "mistake";
+
+export interface WhipStart {
+  agent: string;
+  action: WhipAction;
+}
+
+export interface WhipRecord {
+  at: number;
+  agent: string;
+  action: WhipAction;
+  reason: WhipReason;
+  sessions: number;
+}
+
+export interface AgentRank {
+  agent: string;
+  total: number;
+  by_reason: Partial<Record<WhipReason, number>>;
+  by_action: Partial<Record<WhipAction, number>>;
+  last_at: number;
+}
+
+export interface WhipStats {
+  ranking: AgentRank[];
+  recent: WhipRecord[];
 }

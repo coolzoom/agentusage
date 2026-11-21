@@ -1,17 +1,6 @@
 import type { ProviderUsage } from "../types";
-import { ago } from "../format";
+import { AGENT_COLORS as COLORS, ago } from "../format";
 import { UsageBar } from "./UsageBar";
-
-const COLORS: Record<string, string> = {
-  codex: "#10a37f",
-  claude: "#d97757",
-  cursor: "#6b7280",
-  devin: "#2563eb",
-  trae: "#22c55e",
-  codebuddy: "#006eff",
-  workbuddy: "#7c3aed",
-  qoder: "#e11d48",
-};
 
 export function ProviderCard({ u, now, alerts }: { u: ProviderUsage; now: number; alerts: number }) {
   const s = u.status;

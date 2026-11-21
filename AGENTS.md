@@ -19,6 +19,9 @@ macOS 菜单栏 app（Tauri 2 + React/TS），显示 Codex/Claude/Cursor/Devin/T
   - 检测信号：claude=`~/.claude/projects/**/*.jsonl` 末条记录类型；codex=`~/.codex/sessions/**/rollout-*.jsonl` 末个 task_started 无 task_complete；devin=`~/Library/Application Support/Devin/User/acp-messages/*.db` 末条 message kind（tool_call/agent_thought/plan/user_message=未完成）；cursor=conversation-search.db updated_at + worker pid；workbuddy=进程存活
   - 注入：devin=`devin acp` JSON-RPC（initialize→authenticate{devin-browser}→session/list 按 title 匹配→session/load（锁定时 session/close{force} 接管重试）→session/prompt；`devin -r -p` 不可用——`auth login` 只存 session-token，`-p` 需要 windsurf api_key 恒报 Login canceled）；claude=`claude -r <id> -p`；codex=`codex exec resume <id> --json`；cursor/workbuddy=AX 模拟按键（`inject::ax_keystroke`，需辅助功能权限）
   - `detect::find_bin` 解析 CLI（app bundle PATH 极小）；probe：`cargo run --bin probe watch [agent]`
+- 悬浮条 `src/components/Ball.tsx`：整行一个 Three.js canvas（正交相机 1 单位=1px），每个 agent 是 `src/three/character.ts` 3D 小人（头=app 图标贴图），用量环为 SVG 叠在头部；左键 → `start_whip`
+- 鞭策舞台：`stage` 全屏透明窗口（`src/components/Stage.tsx`），流程 问原因 → 动作（`settings.whip_action` whip/slap/spank/random，道具在 `src/three/props.ts`）+ 其他 agent 嘲笑 → `ball_nudge{agent,action,reason}` → `end_whip`
+- 挨打记录：`src-tauri/src/whips.rs` 写 `whips.jsonl`（同目录，只记手动且确有会话被 nudge 的），`get_whip_stats{days}` / `clear_whip_log`，面板 🏆 排行榜 `WhipBoard.tsx`
 - 设置：`~/Library/Application Support/com.agentusage.app/settings.json`；手动 token 存钥匙串 service `com.agentusage.app`
 
 ## 注意

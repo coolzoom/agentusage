@@ -39,7 +39,9 @@ If you're a modern developer, you're probably bankrolling an entire Avengers ros
 ### 1. Menu Bar Quota Dashboard & 3D Floating Agent Squad
 
 <div align="center">
-  <img src="./docs/images/watchdog-dashboard.jpg" alt="Quota dashboard, watchdog radar, and 3D floating agent squad" width="88%" />
+  <img src="./docs/images/usage-monitor.png" alt="AgentUsage real macOS menu bar quota monitor showing 8 AI agents with reset countdowns and masked accounts" width="76%" />
+  <br/>
+  <sub><em>Actual macOS menu bar popover (resized to 2 columns; accounts masked). Every provider's real reset cadence, progress bar, and countdown in one glance.</em></sub>
 </div>
 
 - **8 AI Agents, One Unified View:** Automatically reads local app state, macOS Keychain, VS Code `state.vscdb`, and Chromium/Electron `safeStorage` cookies (strictly read-only — never modifies other apps' files).
@@ -61,6 +63,10 @@ If you're a modern developer, you're probably bankrolling an entire Avengers ros
 ---
 
 ### 2. 24/7 Session Watchdog — "No Quiet Quitting Allowed"
+
+<div align="center">
+  <img src="./docs/images/watchdog-dashboard.jpg" alt="Watchdog radar scanning code windows and spotting a sleeping agent on the floating bar" width="88%" />
+</div>
 
 Instead of dumb "CPU = 0%" guessing, AgentUsage reads each agent's real local session artifacts to distinguish **"legitimately finished its turn"** from **"died or froze mid-task"**:
 

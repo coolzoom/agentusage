@@ -39,7 +39,9 @@
 ### 1. 菜单栏额度面板 & 桌面常驻 3D 小人天团
 
 <div align="center">
-  <img src="./docs/images/watchdog-dashboard.jpg" alt="额度面板、赛博监工雷达与桌面 3D 悬浮小人" width="88%" />
+  <img src="./docs/images/usage-monitor.png" alt="AgentUsage 实机 macOS 菜单栏用量监控界面截图（账户已打码）" width="76%" />
+  <br/>
+  <sub><em>实机用量监控界面（可拖拽加宽为双列视图，账户信息已打码）：8 家 Agent 原生重置周期、进度条与倒计时一屏看全。</em></sub>
 </div>
 
 - **8 家额度一网打尽：** 自动只读提取本地客户端登录态、macOS 钥匙串、VS Code `state.vscdb` 与主流浏览器加密 Cookie（绝不回写任何第三方应用文件），也可在设置里手动粘贴凭据存入系统钥匙串。
@@ -61,6 +63,10 @@
 ---
 
 ### 2. 24 小时赛博监工 —— 拒绝「假装在思考」
+
+<div align="center">
+  <img src="./docs/images/watchdog-dashboard.jpg" alt="赛博监工雷达巡检代码窗口并当场抓包打瞌睡的小人" width="88%" />
+</div>
 
 不同于粗暴看 CPU 占用的伪监控，AgentUsage 直接解析各家 Agent 的本地会话产物，精准区分**「正常聊完了」**还是**「活没干完就卡死/闪退了」**：
 

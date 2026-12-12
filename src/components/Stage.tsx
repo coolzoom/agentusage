@@ -5,24 +5,30 @@ import { listen } from "@tauri-apps/api/event";
 import type { BallNudge, ProviderUsage, WhipAction, WhipStart } from "../types";
 import { AGENT_COLORS, WHIP_REASONS, flashOf } from "../format";
 import { ACT_DUR, HEAD_Y, IMPACTS, createCharacter, faceTexture, resetMarks, setPose, type Character } from "../three/character";
-import { Hand, Whip } from "../three/props";
+import { Hand, ImpactFX, Whip } from "../three/props";
+import { attachStudioEnv, createTheaterStage, setupStudioRenderer, type TheaterProps } from "../three/studio";
 
 type Phase = "ask" | "act" | "result";
-const RESULT_HOLD = 1.4;
-const TARGET_SCALE = 1.7;
-const FOV = 35;
-const CAM_Z = 20;
+const RESULT_HOLD = 1.45;
+const TARGET_SCALE = 1.65;
+const BYSTANDER_SCALE = 1.08;
+const DECK_Y = -1.6;
+const FOV = 34;
+const CAM_Z = 21.5;
 const HA = ["哈哈哈", "哈哈", "噗哈哈", "笑死", "hhh"];
 
 interface Show {
   req: WhipStart;
   target: Character;
-  others: { c: Character; phase: number }[];
+  others: { c: Character; phase: number; side: -1 | 1 }[];
+  theater: TheaterProps;
   whip: Whip | null;
   hand: Hand | null;
+  fx: ImpactFX;
   phase: Phase;
   phaseAt: number;
   lastT: number;
+  lastImpactAt: number;
 }
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -36,7 +42,7 @@ export function Stage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const haRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const three = useRef<{ renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null>(null);
+  const three = useRef<{ renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; disposeEnv: () => void } | null>(null);
   const show = useRef<Show | null>(null);
   const loading = useRef(false);
   const [phase, setPhase] = useState<Phase | null>(null);
@@ -55,6 +61,10 @@ export function Stage() {
         t.scene.remove(c.root);
         c.dispose();
       }
+      t.scene.remove(s.theater.group);
+      s.theater.dispose();
+      t.scene.remove(s.fx.group);
+      s.fx.dispose();
       for (const p of [s.whip, s.hand]) {
         if (!p) continue;
         t.scene.remove(p.group);
@@ -67,22 +77,37 @@ export function Stage() {
 
   useEffect(() => {
     const renderer = new THREE.WebGLRenderer({ canvas: canvasRef.current!, alpha: true, antialias: true });
-    renderer.setPixelRatio(window.devicePixelRatio);
-    renderer.setClearColor(0, 0);
+    setupStudioRenderer(renderer, { shadows: true });
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 0.9));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-    sun.position.set(-3, 6, 8);
-    scene.add(sun);
-    const spot = new THREE.SpotLight(0xfff2cc, 260, 40, 0.45, 0.4, 1.4);
-    spot.position.set(0, 16, 8);
-    spot.target.position.set(0, 2, 2);
+    const disposeEnv = attachStudioEnv(renderer, scene, 0.52);
+
+    // Studio 3-point + cool rim + overhead golden shadow-casting theater spotlight
+    scene.add(new THREE.HemisphereLight(0xdbe8ff, 0x3b2a1e, 0.65));
+    const key = new THREE.DirectionalLight(0xfff4e0, 0.95);
+    key.position.set(-4, 7, 10);
+    scene.add(key);
+
+    const rim = new THREE.DirectionalLight(0xaad0ff, 1.45);
+    rim.position.set(0, 8, -9);
+    scene.add(rim);
+
+    const spot = new THREE.SpotLight(0xffe2a2, 155, 44, 0.48, 0.58, 1.35);
+    spot.position.set(0, 15.5, 4.5);
+    spot.target.position.set(0, DECK_Y, 1.35);
+    spot.castShadow = true;
+    spot.shadow.mapSize.set(1024, 1024);
+    spot.shadow.camera.near = 4;
+    spot.shadow.camera.far = 30;
+    spot.shadow.bias = -0.0005;
+    spot.shadow.radius = 4;
     scene.add(spot, spot.target);
+
     const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200);
-    camera.position.set(0, 3.4, CAM_Z);
-    camera.lookAt(0, 2.6, 0);
-    three.current = { renderer, scene, camera };
+    camera.position.set(0, 3.6, CAM_Z);
+    camera.lookAt(0, 1.9, 0.4);
+    three.current = { renderer, scene, camera, disposeEnv };
     return () => {
+      disposeEnv();
       renderer.dispose();
       three.current = null;
     };
@@ -116,24 +141,31 @@ export function Stage() {
     t.camera.aspect = w / h;
     t.camera.updateProjectionMatrix();
 
-    const tc = createCharacter(await tex(target), AGENT_COLORS[target.id] ?? "#6b7280");
+    // Size the floating wooden theater deck cleanly to fit the monitor aspect & squad count
+    const halfVis = Math.tan(((FOV / 2) * Math.PI) / 180) * (CAM_Z + 0.8) * t.camera.aspect;
+    const deckW = Math.min(Math.max(13.5, halfVis * 1.52), 20.5);
+    const theater = createTheaterStage(DECK_Y, deckW, 7.6);
+    t.scene.add(theater.group);
+
+    const tc = createCharacter(await tex(target), AGENT_COLORS[target.id] ?? "#6b7280", { mode: "stage", shadows: true });
     resetMarks(tc);
     tc.root.scale.setScalar(TARGET_SCALE);
-    tc.root.position.set(0, -1.2, 2);
+    tc.root.position.set(0, DECK_Y, 1.35);
     t.scene.add(tc.root);
 
-    const halfW = Math.tan(((FOV / 2) * Math.PI) / 180) * (CAM_Z + 1.5) * t.camera.aspect - 1.2;
     const perSide = Math.ceil(rest.length / 2);
-    const spacing = perSide ? Math.min(2.8, (halfW - 3.2) / perSide) : 0;
+    const maxSpan = deckW / 2 - 1.15;
+    const spacing = perSide ? Math.min(2.55, (maxSpan - 3.35) / perSide) : 0;
     const os = await Promise.all(
       rest.map(async (u, i) => {
-        const c = createCharacter(await tex(u), AGENT_COLORS[u.id] ?? "#6b7280");
-        const side = i % 2 ? -1 : 1;
+        const c = createCharacter(await tex(u), AGENT_COLORS[u.id] ?? "#6b7280", { mode: "stage", shadows: true });
+        const side: -1 | 1 = i % 2 ? -1 : 1;
         const k = Math.floor(i / 2);
-        c.root.position.set(side * (3.2 + spacing * (k + 0.5)), -0.6, -1.5);
-        c.root.rotation.y = -side * 0.35;
+        c.root.scale.setScalar(BYSTANDER_SCALE);
+        c.root.position.set(side * (3.35 + spacing * (k + 0.5)), DECK_Y, -0.85 - k * 0.25);
+        c.root.rotation.y = -side * 0.42;
         t.scene.add(c.root);
-        return { c, phase: i * 0.37 };
+        return { c, phase: i * 0.37, side };
       }),
     );
 
@@ -146,11 +178,13 @@ export function Stage() {
       t.scene.add(whip.group);
     } else {
       hand = new Hand();
-      hand.group.scale.setScalar(1.6);
       hand.group.visible = false;
       t.scene.add(hand.group);
     }
-    show.current = { req, target: tc, others: os, whip, hand, phase: "ask", phaseAt: performance.now(), lastT: 0 };
+    const fx = new ImpactFX();
+    t.scene.add(fx.group);
+
+    show.current = { req, target: tc, others: os, theater, whip, hand, fx, phase: "ask", phaseAt: performance.now(), lastT: 0, lastImpactAt: -10 };
     setHits(0);
     setOthers(os.length);
     setPhase("ask");
@@ -165,26 +199,39 @@ export function Stage() {
       const s = show.current;
       const th = three.current;
       if (!s || !th) return;
+      const nowSec = now / 1000;
       const t = (now - s.phaseAt) / 1000;
       const action = s.req.action;
       const impacts = IMPACTS[action];
+      s.theater.update(nowSec);
+      s.fx.update(nowSec);
+
       if (s.phase === "ask") {
         setPose(s.target, "ask", t);
-        s.others.forEach((o) => setPose(o.c, "idle", t + o.phase));
+        s.others.forEach((o) => setPose(o.c, "idle", t + o.phase, o.side));
       } else {
         const at = s.phase === "act" ? t : ACT_DUR + t;
         setPose(s.target, s.phase === "act" ? `hit_${action}` : "sulk", t);
-        s.others.forEach((o) => setPose(o.c, at < impacts[0] ? "idle" : "laugh", at - impacts[0] + o.phase));
+        s.others.forEach((o) => setPose(o.c, at < impacts[0] ? "idle" : "laugh", at - impacts[0] + o.phase, o.side));
         if (s.phase === "act") {
-          if (impacts.some((i) => s.lastT < i && t >= i)) setHits((n) => n + 1);
-          s.lastT = t;
           const root = s.target.root;
-          if (s.whip) {
-            s.whip.group.visible = t < impacts[impacts.length - 1] + 0.5;
-            s.whip.update(t, v3(-13, 10, 4), root.localToWorld(v3(0, 1.7, 0.6)), impacts);
+          const hitLocal = action === "whip" ? v3(0, 1.75, 1.25) : action === "slap" ? v3(0.95, HEAD_Y - 0.1, 1.2) : v3(0.1, 1.25, 1.25);
+          if (impacts.some((i) => s.lastT < i && t >= i)) {
+            setHits((n) => n + 1);
+            s.lastImpactAt = nowSec;
+            s.fx.trigger(root.localToWorld(hitLocal.clone()), nowSec);
           }
-          if (s.hand && action === "slap") s.hand.update(t, root.localToWorld(v3(4.5, HEAD_Y, 2.5)), root.localToWorld(v3(1.15, HEAD_Y - 0.2, 0.6)), impacts, v3(-1, 0, 0.15));
-          if (s.hand && action === "spank") s.hand.update(t, root.localToWorld(v3(3, 4, 4)), root.localToWorld(v3(0.1, 1.25, 0.9)), impacts, v3(-0.5, -0.4, -0.75));
+          s.lastT = t;
+          if (s.whip) {
+            s.whip.group.visible = t < impacts[impacts.length - 1] + 0.55;
+            s.whip.update(t, v3(-8.2, 6.2, 4.0), root.localToWorld(v3(0, 1.75, 0.85)), impacts);
+          }
+          if (s.hand && action === "slap") {
+            s.hand.update(t, root.localToWorld(v3(5.6, HEAD_Y + 0.15, 2.2)), root.localToWorld(v3(1.15, HEAD_Y - 0.12, 0.88)), impacts, v3(-0.74, 0.05, 0.67));
+          }
+          if (s.hand && action === "spank") {
+            s.hand.update(t, root.localToWorld(v3(4.2, 3.8, 4.2)), root.localToWorld(v3(0.12, 1.25, 1.05)), impacts, v3(-0.5, -0.35, -0.78));
+          }
           if (t >= ACT_DUR) {
             s.phase = "result";
             s.phaseAt = now;
@@ -196,14 +243,25 @@ export function Stage() {
         }
       }
 
+      // Subtle dynamic camera dolly + 3D recoil shake on impact
+      const dolly = s.phase === "act" ? Math.min(1, t * 1.8) * 1.15 : s.phase === "result" ? 1.15 * Math.max(0, 1 - t) : 0;
+      const sinceHit = nowSec - s.lastImpactAt;
+      const shakeAmp = sinceHit >= 0 && sinceHit < 0.35 ? Math.exp(-9 * sinceHit) * 0.42 : 0;
+      th.camera.position.set(
+        shakeAmp * Math.sin(sinceHit * 85),
+        3.6 - dolly * 0.25 + shakeAmp * Math.cos(sinceHit * 70) * 0.6,
+        CAM_Z - dolly,
+      );
+      th.camera.lookAt(0, 1.9, 0.4);
+
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const top = toScreen(s.target.root.localToWorld(v3(0, HEAD_Y + 1.25, 0)), th.camera, w, h);
+      const top = toScreen(s.target.root.localToWorld(v3(0, HEAD_Y + 1.38, 0)), th.camera, w, h);
       if (bubbleRef.current) bubbleRef.current.style.transform = `translate(${top.x}px, ${top.y}px)`;
       s.others.forEach((o, i) => {
         const el = haRefs.current[i];
         if (!el) return;
-        const p = toScreen(o.c.root.localToWorld(v3(0, HEAD_Y + 1.3, 0)), th.camera, w, h);
+        const p = toScreen(o.c.root.localToWorld(v3(0, HEAD_Y + 1.45, 0)), th.camera, w, h);
         const laughing = s.phase !== "ask" && (s.phase === "result" || t >= impacts[0]);
         el.style.opacity = laughing ? "1" : "0";
         el.style.transform = `translate(${p.x}px, ${p.y - 6 * Math.abs(Math.sin(now / 90 + i))}px) rotate(${8 * Math.sin(now / 120 + i)}deg)`;

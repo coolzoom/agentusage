@@ -6,6 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { ProviderUsage, WatchdogView, WatchedSession, WhipResult } from "../types";
 import { AGENT_COLORS, countdown, flashOf, kindLabel, level, type Tone } from "../format";
 import { HEAD_Y, createCharacter, faceTexture, setDim, setPose, type Character } from "../three/character";
+import { attachStudioEnv, setupStudioRenderer } from "../three/studio";
 
 const CORE_R = 22;
 const RING_W = 4;
@@ -100,18 +101,22 @@ function useRowScene(canvas: RefObject<HTMLCanvasElement | null>, row: RefObject
 
   useEffect(() => {
     const renderer = new THREE.WebGLRenderer({ canvas: canvas.current!, alpha: true, antialias: true });
-    renderer.setPixelRatio(window.devicePixelRatio);
-    renderer.setClearColor(0, 0);
+    setupStudioRenderer(renderer);
     const s = new THREE.Scene();
-    s.add(new THREE.HemisphereLight(0xffffff, 0x555566, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.8);
-    sun.position.set(1, 2, 3);
-    s.add(sun);
+    const disposeEnv = attachStudioEnv(renderer, s, 0.55);
+    s.add(new THREE.HemisphereLight(0xeef4ff, 0x3b3f52, 0.85));
+    const key = new THREE.DirectionalLight(0xfff7ea, 1.25);
+    key.position.set(1.2, 2.2, 3.2);
+    s.add(key);
+    const rim = new THREE.DirectionalLight(0x9ecaff, 1.35);
+    rim.position.set(-1.8, 1.5, -2.6);
+    s.add(rim);
     const camera = new THREE.OrthographicCamera(0, 1, 0, -1, 1, 400);
     camera.position.z = 200;
     scene.current = { renderer, scene: s, camera, actors: new Map() };
     return () => {
       scene.current?.actors.forEach((a) => a.c.dispose());
+      disposeEnv();
       renderer.dispose();
       scene.current = null;
     };
@@ -197,7 +202,7 @@ export function Ball() {
       });
       sc.actors.clear();
       ids.forEach((id, i) => {
-        const c = createCharacter(texs[i], AGENT_COLORS[id] ?? "#6b7280");
+        const c = createCharacter(texs[i], AGENT_COLORS[id] ?? "#6b7280", { mode: "ball" });
         c.root.scale.setScalar(CORE_R);
         sc.scene.add(c.root);
         sc.actors.set(id, { c, stalled: false, phase: i * 1.7 });

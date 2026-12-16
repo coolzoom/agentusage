@@ -1,6 +1,6 @@
 # AgentUsage
 
-macOS 菜单栏 app（Tauri 2 + React/TS），显示 Codex/Claude/Cursor/Devin/Trae/CodeBuddy/WorkBuddy/Qoder 额度与重置时间。
+macOS 菜单栏 app（Tauri 2 + React/TS），显示 Codex/Claude/Cursor/Devin/Trae/CodeBuddy/WorkBuddy/Qoder/Antigravity 额度与重置时间。
 
 ## 命令
 - 一键：`./build.sh`（交互）或 `./build.sh 1|2|3|4` = 配置环境 / 编译 / 运行 / 打包
@@ -9,7 +9,7 @@ macOS 菜单栏 app（Tauri 2 + React/TS），显示 Codex/Claude/Cursor/Devin/T
 - 打包：`npm run tauri build` → `src-tauri/target/release/bundle/macos/AgentUsage.app`
 - 前端类型检查：`npx tsc --noEmit`
 - Rust：`cd src-tauri && cargo test --lib && cargo clippy --all-targets`
-- 真机探测：`cd src-tauri && cargo run --bin probe [codex claude cursor devin trae codebuddy workbuddy qoder]`；`AGENTUSAGE_DEBUG=1` 打印脱敏原始响应结构
+- 真机探测：`cd src-tauri && cargo run --bin probe [codex claude cursor devin trae codebuddy workbuddy qoder antigravity]`；`AGENTUSAGE_DEBUG=1` 打印脱敏原始响应结构
 
 ## 结构
 - `src-tauri/src/providers/*.rs`：每家凭据链 + 请求 + `parse()`（纯函数，带 fixture 单测）

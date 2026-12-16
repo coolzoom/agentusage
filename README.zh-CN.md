@@ -11,7 +11,7 @@
 [![Rust](https://img.shields.io/badge/Rust-2021-DEA584?logo=rust&logoColor=black)](#项目架构)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](#项目架构)
 [![Three.js](https://img.shields.io/badge/Three.js-3D%20小人天团-000000?logo=threedotjs&logoColor=white)](#3-全屏-3d-鞭策剧场--职场-pua-沉浸式解压)
-[![支持 8 家 Agent](https://img.shields.io/badge/AI%20Agents-已接入%208%20家-10A37F)](#支持的-ai-agent-全家桶)
+[![支持 9 家 Agent](https://img.shields.io/badge/AI%20Agents-已接入%209%20家-10A37F)](#支持的-ai-agent-全家桶)
 
 <br/>
 
@@ -25,12 +25,12 @@
 
 ## 为什么会诞生这么离谱又实用的东西？
 
-当代 AI 编程玩家的日常，往往是同时供着七八位“赛博祖宗”：**ChatGPT Codex、Claude、Cursor、Devin、Trae、CodeBuddy、WorkBuddy、Qoder**……然后每天被两大世纪难题折磨：
+当代 AI 编程玩家的日常，往往是同时供着七八位“赛博祖宗”：**ChatGPT Codex、Claude、Cursor、Devin、Trae、CodeBuddy、WorkBuddy、Qoder、Antigravity**……然后每天被两大世纪难题折磨：
 
 1. **额度罗生门：** 每一家的重置机制都活在各自的平行宇宙——有的按 5 小时滚动冷却，有的按日/按周/按自然月，有的按 Stripe 计费周期，还有按资源包、Credits 余额和超额美元算的。每次代码改到一半突然撞墙，才想起忘记看额度。
 2. **赛博静默摸鱼：** 兴冲冲把一个大需求交给 Agent，转身去冲杯咖啡；25 分钟后回来一看，好家伙，它 24 分钟前就在某个 `tool_use` 里“灵魂出窍”原地卡死了——Token 一点没省，情绪价值扣到负数。
 
-**AgentUsage** 是一款轻量级原生 macOS 菜单栏应用（Tauri 2 + Rust + React + Three.js）：帮你**一屏盯紧 8 家 AI 额度与重置倒计时**、**后台自动巡检卡死会话并注入续命**，并且——当你决定亲自下场整顿职场时，还能一键召唤**全屏 3D 鞭策剧场**，在全员围观狂笑声中把它抽醒干活！
+**AgentUsage** 是一款轻量级原生 macOS 菜单栏应用（Tauri 2 + Rust + React + Three.js）：帮你**一屏盯紧 9 家 AI 额度与重置倒计时**、**后台自动巡检卡死会话并注入续命**，并且——当你决定亲自下场整顿职场时，还能一键召唤**全屏 3D 鞭策剧场**，在全员围观狂笑声中把它抽醒干活！
 
 ---
 
@@ -44,7 +44,7 @@
   <sub><em>实机用量监控界面（可拖拽加宽为双列视图，账户信息已打码）：8 家 Agent 原生重置周期、进度条与倒计时一屏看全。</em></sub>
 </div>
 
-- **8 家额度一网打尽：** 自动只读提取本地客户端登录态、macOS 钥匙串、VS Code `state.vscdb` 与主流浏览器加密 Cookie（绝不回写任何第三方应用文件），也可在设置里手动粘贴凭据存入系统钥匙串。
+- **9 家额度一网打尽：** 自动只读提取本地客户端登录态、官方 `agy` CLI 额度、macOS 钥匙串、VS Code `state.vscdb` 与主流浏览器加密 Cookie（绝不回写任何第三方应用文件），也可在设置里手动粘贴凭据存入系统钥匙串。
 - **按各家原生规则展示：** 完整还原 5 小时会话窗口、日/周/月额度、计费周期、一次性资源包、超额美元与 Credits 余额，附带实时重置/到期倒计时与三级告警色（绿 → 橙 `≥ 80%` → 红 `≥ 95%`），菜单栏直接显示最高用量百分比。
 - **桌面置顶 3D 悬浮小人条：** 整行由单个轻量化 Three.js WebGL 画布驱动（限帧 24 FPS，收起或隐藏自动暂停省电），把你启用的所有 Agent 变成一排呆萌的卡通 3D 小人：
   - 每个小人的脑袋贴着从 `/Applications/*.app` 自动提取的**真实 App 图标**。
@@ -149,6 +149,7 @@ flowchart LR
 | **CodeBuddy** | 各 IDE `SecretStorage`（CodeBuddy / VS Code / Cursor / Trae 等）→ 浏览器 Cookie（`workbuddy.cn` / `codebuddy.cn`）→ 手动 Bearer Token | 周期重置（日/周/月）额度 + 同名赠送包智能合并与最早到期提醒 | — |
 | **WorkBuddy** | 与 CodeBuddy 通用腾讯账号 Bearer Token + 读取本地 `~/.workbuddy/workbuddy.db` | 账号全量资源包 + 本机今日 / 本月本地消耗统计 | 🧪 辅助功能键入 |
 | **Qoder** | 自动探测国内/国际版（`~/.qoder-cn` / `~/.qoder`）+ 浏览器 Cookie（`qoder.com` / `qoder.com.cn`）→ 手动 Cookie | 月度套餐额度 + 一次性资源包（最早到期） | — |
+| **Antigravity** | 官方 `agy usage --json` CLI（优先 `~/.gemini/bin/agy`、`PATH` 等，需 `>= 1.5.22`） | 分模型组（Gemini / Claude & GPT）5 小时与每周额度及重置倒计时 | — |
 
 > **自动读取 Cookie 支持的浏览器：** Google Chrome、Microsoft Edge、Brave、Arc（自动遍历 `Default` 及所有 `Profile *`）。
 
@@ -261,7 +262,7 @@ agentusage/
         ├── settings.rs             # Settings 与 MonitorSettings 持久化
         ├── icons.rs                # macOS .app 图标提取与 PNG 缓存
         ├── whips.rs                # JSONL 挨打记录读写与排行榜聚合
-        ├── providers/              # 8 家 Provider 适配器及纯函数 parse() 单元测试
+        ├── providers/              # 9 家 Provider 适配器及纯函数 parse() 单元测试
         ├── secrets/                # macOS 钥匙串、只读 SQLite、Chromium/Electron safeStorage 解密
         ├── watchdog/               # WatchEngine + 各家会话扫描器 + CLI/ACP/AX 注入器
         └── bin/probe.rs            # CLI 真机探测与调试工具

@@ -14,6 +14,7 @@ fn bundle_names(id: &str) -> &'static [&'static str] {
         "codebuddy" => &["CodeBuddy", "CodeBuddy CN"],
         "workbuddy" => &["WorkBuddy"],
         "qoder" => &["Qoder"],
+        "antigravity" => &["Antigravity", "Antigravity IDE", "Gemini"],
         _ => &[],
     }
 }

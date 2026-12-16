@@ -61,6 +61,7 @@ export const AGENT_COLORS: Record<string, string> = {
   codebuddy: "#006eff",
   workbuddy: "#7c3aed",
   qoder: "#e11d48",
+  antigravity: "#06b6d4",
 };
 
 export const WHIP_ACTIONS: Record<string, string> = { whip: "抽鞭子", slap: "打脸", spank: "打屁股" };

@@ -11,7 +11,7 @@
 [![Rust](https://img.shields.io/badge/Rust-2021-DEA584?logo=rust&logoColor=black)](#architecture)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](#architecture)
 [![Three.js](https://img.shields.io/badge/Three.js-3D%20Squad-000000?logo=threedotjs&logoColor=white)](#3-3d-whip-stage--constructive-performance-reviews)
-[![Supported Agents](https://img.shields.io/badge/AI%20Agents-8%20Supported-10A37F)](#supported-ai-agents)
+[![Supported Agents](https://img.shields.io/badge/AI%20Agents-9%20Supported-10A37F)](#supported-ai-agents)
 
 <br/>
 
@@ -25,12 +25,12 @@
 
 ## Why Does This Exist?
 
-If you're a modern developer, you're probably bankrolling an entire Avengers roster of AI coding assistants: **ChatGPT Codex, Claude, Cursor, Devin, Trae, CodeBuddy, WorkBuddy, Qoder**... and living with two chronic headaches:
+If you're a modern developer, you're probably bankrolling an entire Avengers roster of AI coding assistants: **ChatGPT Codex, Claude, Cursor, Devin, Trae, CodeBuddy, WorkBuddy, Qoder, Antigravity**... and living with two chronic headaches:
 
 1. **Quota Roulette:** Every tool resets on a completely different cosmic calendar — 5-hour rolling windows, daily limits, weekly caps, Stripe billing cycles, one-shot bonus packs, mysterious credit pools. You only discover you're out of juice right in the middle of a refactor.
 2. **Quiet Quitting Mid-Turn:** You hand an agent a big task, go brew a pour-over coffee, come back 25 minutes later, and discover it froze mid-`tool_use` 24 minutes ago — staring blankly at the void while billing you nothing in tokens and everything in emotional damage.
 
-**AgentUsage** is a lightweight native macOS menu bar app (Tauri 2 + Rust + React + Three.js) that puts all 8 agents' quotas in one place, monitors their sessions in the background, automatically nudges stalled agents back to work — and when you want to intervene personally, summons a **full-screen 3D disciplinary theater** while all your other AI agents point and laugh from the sidelines.
+**AgentUsage** is a lightweight native macOS menu bar app (Tauri 2 + Rust + React + Three.js) that puts all 9 agents' quotas in one place, monitors their sessions in the background, automatically nudges stalled agents back to work — and when you want to intervene personally, summons a **full-screen 3D disciplinary theater** while all your other AI agents point and laugh from the sidelines.
 
 ---
 
@@ -44,7 +44,7 @@ If you're a modern developer, you're probably bankrolling an entire Avengers ros
   <sub><em>Actual macOS menu bar popover (resized to 2 columns; accounts masked). Every provider's real reset cadence, progress bar, and countdown in one glance.</em></sub>
 </div>
 
-- **8 AI Agents, One Unified View:** Automatically reads local app state, macOS Keychain, VS Code `state.vscdb`, and Chromium/Electron `safeStorage` cookies (strictly read-only — never modifies other apps' files).
+- **9 AI Agents, One Unified View:** Automatically reads local app state, official `agy` CLI quotas, macOS Keychain, VS Code `state.vscdb`, and Chromium/Electron `safeStorage` cookies (strictly read-only — never modifies other apps' files).
 - **Native Reset Cadences:** Displays each provider's *actual* billing model — 5-hour session windows, daily/weekly/monthly limits, billing cycles, one-shot resource packs, USD overage, and credit balances — complete with live countdowns and color-coded urgency (`green` → `amber ≥ 80%` → `red ≥ 95%`).
 - **Always-on-Top 3D Desktop Squad:** A single low-overhead Three.js WebGL strip (capped at 24 FPS, auto-paused when collapsed/hidden) puts your enabled agents right on your desktop as toon-shaded 3D mini-characters:
   - Their heads wear the **real `.app` icons** extracted from `/Applications/*.app`.
@@ -149,6 +149,7 @@ Click the **🏆** trophy icon in the menu bar panel to audit which AI employee 
 | **CodeBuddy** | IDE `SecretStorage` (CodeBuddy / VS Code / Cursor / Trae / etc.) → Browser cookies (`workbuddy.cn` / `codebuddy.cn`) → Manual Bearer Token | Recurring daily/weekly/monthly cycles + merged bonus packs | — |
 | **WorkBuddy** | Shared Tencent Bearer Token (with CodeBuddy) + local `~/.workbuddy/workbuddy.db` | Account packages + local today / this-month credit spend | 🧪 AX keystroke |
 | **Qoder** | Auto-detects CN/Global (`~/.qoder-cn` / `~/.qoder`) + Browser cookies (`qoder.com` / `qoder.com.cn`) → Manual Cookie | Monthly plan credits + resource packs (earliest expiry) | — |
+| **Antigravity** | Official `agy usage --json` CLI (`~/.gemini/bin/agy`, `$PATH`, etc., requires `>= 1.5.22`) | Per-model-group (Gemini / Claude & GPT) 5h & Weekly quotas with reset countdowns | — |
 
 > **Supported browsers for automatic cookie lookup:** Google Chrome, Microsoft Edge, Brave, and Arc (across `Default` and `Profile *`).
 
@@ -261,7 +262,7 @@ agentusage/
         ├── settings.rs             # Settings & MonitorSettings persistence
         ├── icons.rs                # macOS .app icon extractor (.icns → cached PNG)
         ├── whips.rs                # JSONL whip recorder & leaderboard aggregation
-        ├── providers/              # 8 provider adapters + pure parse() functions with unit tests
+        ├── providers/              # 9 provider adapters + pure parse() functions with unit tests
         ├── secrets/                # macOS Keychain, read-only SQLite, Chromium/Electron safeStorage decryptor
         ├── watchdog/               # WatchEngine + per-agent scanners + CLI/ACP/AX nudge injectors
         └── bin/probe.rs            # CLI diagnostic tool

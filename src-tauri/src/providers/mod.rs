@@ -1,3 +1,4 @@
+pub mod antigravity;
 pub mod claude;
 pub mod codebuddy;
 pub mod codex;
@@ -20,6 +21,7 @@ pub const PROVIDERS: &[(&str, &str)] = &[
     ("codebuddy", "CodeBuddy"),
     ("workbuddy", "WorkBuddy"),
     ("qoder", "Qoder"),
+    ("antigravity", "Antigravity"),
 ];
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
@@ -103,6 +105,7 @@ pub async fn fetch_one(id: &str, s: &Settings) -> ProviderUsage {
             "codebuddy" => codebuddy::fetch(&http, s).await,
             "workbuddy" => workbuddy::fetch(&http, s).await,
             "qoder" => qoder::fetch(&http, s).await,
+            "antigravity" => antigravity::fetch().await,
             _ => ProviderUsage::new(id, id).status(Status::Error("unknown provider".into())),
         }
     };
